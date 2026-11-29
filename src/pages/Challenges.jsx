@@ -6,9 +6,10 @@ import { StatSkeleton } from '../components/LoadingSkeleton'
 import Modal from '../components/Modal'
 import {
     Trophy, Flame, Award, CheckCircle, Star, Lock, Loader2,
-    Calendar, Zap, Target, Upload, Clock, Camera, X, Image
+    Calendar, Zap, Target, Upload, Clock, Camera, X, Image,
+    Footprints, Salad, Recycle, BatteryLow, Bike, Leaf, Shield,
+    Repeat, MessageCircle, TreePine
 } from 'lucide-react'
-import * as LucideIcons from 'lucide-react'
 
 const card = {
     background: 'rgba(255,255,255,0.75)', backdropFilter: 'blur(12px)',
@@ -37,14 +38,16 @@ export default function Challenges() {
     async function loadData() {
         try {
             if (!user?.id) return
-            const chsRaw = await db.query('challenges', { active: true })
-            const comps = await db.query('challenge_completions', { user_id: user.id })
-            const bgs = await db.getAll('badges')
-            const ubs_raw = await db.query('user_badges', { user_id: user.id })
+            const [chsRaw, comps, bgs, ubs_raw] = await Promise.all([
+                db.query('challenges', { active: true }).catch(() => []),
+                db.query('challenge_completions', { user_id: user.id }).catch(() => []),
+                db.getAll('badges').catch(() => []),
+                db.query('user_badges', { user_id: user.id }).catch(() => [])
+            ])
             
-            const ubs = ubs_raw.map(ub => ({ 
+            const ubs = (ubs_raw || []).map(ub => ({ 
                 ...ub, 
-                badges: bgs.find(b => b.id === ub.badge_id) 
+                badges: (bgs || []).find(b => b.id === ub.badge_id) 
             }))
 
             // Filtering logic for rotating challenges
@@ -53,8 +56,8 @@ export default function Challenges() {
             const dayNum = todayDate.getDay() // 0=Sun, 6=Sat
             const isWeekend = dayNum === 0 || dayNum === 6
             
-            const dailyPool = chsRaw.filter(c => c.frequency === 'daily')
-            const weeklyPool = chsRaw.filter(c => c.frequency === 'weekly')
+            const dailyPool = (chsRaw || []).filter(c => c.frequency === 'daily')
+            const weeklyPool = (chsRaw || []).filter(c => c.frequency === 'weekly')
 
             // Using date as seed for stable daily rotation
             const dailySeed = todayStr.split('-').join('')
@@ -75,11 +78,12 @@ export default function Challenges() {
             }
 
             setChallenges(filteredChallenges)
-            setCompletions(comps)
-            setBadges(bgs)
-            setUserBadges(ubs)
+            setCompletions(comps || [])
+            setBadges(bgs || [])
+            setUserBadges(ubs || [])
 
-            await checkAndAwardBadges(bgs, ubs, comps)
+            // Check badges non-blocking
+            checkAndAwardBadges(bgs || [], ubs || [], comps || []).catch(console.error)
         } catch (err) { console.error(err) }
         finally { setLoading(false) }
     }
@@ -225,8 +229,26 @@ export default function Challenges() {
 
     function getIcon(iconName) {
         if (!iconName) return Star
-        const camelName = iconName.split('-').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join('')
-        return LucideIcons[camelName] || Star
+        const iconMap = {
+            'footprints': Footprints,
+            'salad': Salad,
+            'recycle': Recycle,
+            'battery-low': BatteryLow,
+            'battery_low': BatteryLow,
+            'bike': Bike,
+            'leaf': Leaf,
+            'shield': Shield,
+            'repeat': Repeat,
+            'message-circle': MessageCircle,
+            'star': Star,
+            'flame': Flame,
+            'tree-pine': TreePine,
+            'trophy': Trophy,
+            'award': Award,
+            'target': Target,
+            'zap': Zap,
+        }
+        return iconMap[iconName?.toLowerCase()] || Star
     }
 
     if (loading) {
@@ -412,7 +434,7 @@ export default function Challenges() {
                                     background: earned ? 'linear-gradient(135deg, #fbbf24, #d97706)' : '#f3f4f6',
                                     boxShadow: earned ? '0 4px 12px rgba(251,191,36,0.4)' : 'none'
                                 }}>
-                                    {earned ? <LucideIcons.Award size={24} color="white" /> : <LucideIcons.Lock size={20} color="#9ca3af" />}
+                                    {earned ? <Award size={24} color="white" /> : <Lock size={20} color="#9ca3af" />}
                                 </div>
                                 <p style={{ fontSize: '14px', fontWeight: 600 }}>{badge.name}</p>
                                 <p style={{ fontSize: '10px', color: '#9ca3af', marginTop: '4px' }}>{badge.description}</p>

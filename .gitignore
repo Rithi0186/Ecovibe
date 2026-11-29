@@ -23,25 +23,15 @@ dist-ssr
 *.sln
 *.sw?
 
-# InsForge & AI agent skills
-.insforge
-.agent
-.agents
-.augment
-.claude
-.cline
-.github/copilot*
-.kilocode
-.qoder
-.qwen
-.roo
-.trae
-.windsurf
-
-# Environment variables
+# Environment files
 .env
-.env.local
-.env.*.local
-.env.development
-.env.production
-.env.test
+.env*.local
+
+# Spring Boot backend build outputs and runtime data
+backend/target/
+backend/.mvn/wrapper/maven-wrapper.jar
+backend/data/
+backend/uploads/
+backend/.m2/
+*.class
+*.pdf

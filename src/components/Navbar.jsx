@@ -9,7 +9,7 @@ export default function Navbar() {
     async function handleSignOut() {
         try {
             await signOut()
-            navigate('/login')
+            navigate('/dashboard')
         } catch (err) {
             console.error(err)
         }

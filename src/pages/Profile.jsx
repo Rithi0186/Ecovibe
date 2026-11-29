@@ -27,14 +27,16 @@ export default function Profile() {
 
     async function loadStats() {
         try {
-            const logs = await db.query('co2_logs', { user_id: user.id })
-            const posts = await db.query('posts', { user_id: user.id })
-            const badges = await db.query('user_badges', { user_id: user.id })
+            const [logs, posts, badges] = await Promise.all([
+                db.query('co2_logs', { user_id: user.id }).catch(() => []),
+                db.query('posts', { user_id: user.id }).catch(() => []),
+                db.query('user_badges', { user_id: user.id }).catch(() => [])
+            ])
             setStats({
-                totalLogs: logs.length,
-                lifetimeCO2: logs.reduce((s, l) => s + Number(l.co2_kg || 0), 0),
-                totalPosts: posts.length,
-                badgeCount: badges.length,
+                totalLogs: (logs || []).length,
+                lifetimeCO2: (logs || []).reduce((s, l) => s + Number(l.co2_kg || 0), 0),
+                totalPosts: (posts || []).length,
+                badgeCount: (badges || []).length,
             })
         } catch (err) { console.error(err) }
         finally { setLoading(false) }

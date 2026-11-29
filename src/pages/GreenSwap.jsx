@@ -33,6 +33,26 @@ const btnGreen = {
     color: 'white', boxShadow: '0 4px 12px rgba(76,175,80,0.3)'
 }
 
+function getFirstImage(images) {
+    if (!images) return null
+    if (Array.isArray(images)) return images[0] || null
+    if (typeof images === 'string') {
+        const trimmed = images.trim()
+        if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+            try {
+                const parsed = JSON.parse(trimmed)
+                return Array.isArray(parsed) ? parsed[0] : null
+            } catch {
+                return null
+            }
+        }
+        if (trimmed.startsWith('http') || trimmed.startsWith('data:') || trimmed.startsWith('/')) {
+            return trimmed.split(',')[0].trim()
+        }
+    }
+    return null
+}
+
 export default function GreenSwap() {
     const { user, profile } = useAuth()
     const toast = useToast()
@@ -71,23 +91,24 @@ export default function GreenSwap() {
     async function loadListings() {
         setLoading(true)
         try {
-            const dataRaw = await db.query('marketplace_listings', { type: tab, status: 'active' })
-            let data = dataRaw
+            const [dataRaw, profiles, reqs] = await Promise.all([
+                db.query('marketplace_listings', { type: tab, status: 'active' }).catch(() => []),
+                db.getAll('profiles').catch(() => []),
+                db.query('swap_requests', {}).catch(() => [])
+            ])
+            let data = dataRaw || []
             if (catFilter) data = data.filter(l => l.category === catFilter)
             if (sortBy === 'newest') data.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
             else if (sortBy === 'price_low') data.sort((a, b) => (a.price_amount || 0) - (b.price_amount || 0))
             else if (sortBy === 'price_high') data.sort((a, b) => (b.price_amount || 0) - (a.price_amount || 0))
             
-            // Enrich with profiles (could be optimized with a join if SDK supports it)
-            const profiles = await db.getAll('profiles')
-            data = data.map(l => ({ ...l, profiles: profiles.find(p => p.id === l.user_id) }))
+            data = data.map(l => ({ ...l, profiles: (profiles || []).find(p => p.id === l.user_id) }))
             setListings(data)
 
-            const reqs = await db.query('swap_requests', {})
-            const userReqs = reqs.filter(r => r.buyer_id === user.id || r.seller_id === user.id)
+            const userReqs = (reqs || []).filter(r => r.buyer_id === user?.id || r.seller_id === user?.id)
             setMyRequests(userReqs)
 
-            const activeReqs = reqs.filter(r => r.status === 'pending' || r.status === 'accepted')
+            const activeReqs = (reqs || []).filter(r => r.status === 'pending' || r.status === 'accepted')
             setAllRequests(activeReqs)
         } catch (err) { console.error(err) }
         finally { setLoading(false) }
@@ -290,8 +311,8 @@ export default function GreenSwap() {
                                 opacity: requested ? 0.7 : 1
                             }}>
                                 <div style={{ height: '176px', background: 'linear-gradient(135deg, #e8f5e9, #ecfdf5)', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', position: 'relative' }}>
-                                    {listing.images?.[0] ? (
-                                        <img src={listing.images[0]} alt={listing.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                                    {getFirstImage(listing.images) ? (
+                                        <img src={getFirstImage(listing.images)} alt={listing.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
                                     ) : (
                                         <ShoppingBag size={32} color="#a5d6a7" />
                                     )}
@@ -332,8 +353,8 @@ export default function GreenSwap() {
             <Modal isOpen={!!selectedListing} onClose={() => setSelectedListing(null)} title="Listing Details" size="lg">
                 {selectedListing && (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-                        {selectedListing.images?.[0] && (
-                            <img src={selectedListing.images[0]} alt="" style={{ width: '100%', height: '224px', objectFit: 'cover', borderRadius: '12px' }} />
+                        {getFirstImage(selectedListing.images) && (
+                            <img src={getFirstImage(selectedListing.images)} alt="" style={{ width: '100%', height: '224px', objectFit: 'cover', borderRadius: '12px' }} />
                         )}
                         <h2 style={{ fontSize: '20px', fontWeight: 700 }}>{selectedListing.title}</h2>
                         <p style={{ color: '#4b5563' }}>{selectedListing.description}</p>

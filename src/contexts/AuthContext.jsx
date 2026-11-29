@@ -1,198 +1,184 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { insforge } from '../lib/insforge'
+import { db } from '../lib/db'
 
 const AuthContext = createContext({})
 
 export const useAuth = () => useContext(AuthContext)
 
+const STORAGE_KEY_USER = 'ecovibe_active_user'
+const STORAGE_KEY_PROFILE = 'ecovibe_active_profile'
+
+const DEFAULT_USER = {
+    id: 'student-eco-001',
+    email: 'student@ecovibe.campus',
+    name: 'Eco Student',
+}
+
+const DEFAULT_PROFILE = {
+    id: 'student-eco-001',
+    student_id: 'ECO2026',
+    name: 'Eco Student',
+    contact_email: 'student@ecovibe.campus',
+    department: 'Environmental Science',
+    year: 3,
+    eco_points: 120,
+    streak: 5,
+    role: 'student',
+    avatar_url: null,
+    created_at: new Date().toISOString()
+}
+
 export function AuthProvider({ children }) {
-    const [user, setUser] = useState(null)
-    const [profile, setProfile] = useState(null)
-    const [loading, setLoading] = useState(true)
-    const [isAdminAuth, setIsAdminAuth] = useState(() => {
-        return localStorage.getItem('ecovibe_admin') === 'true'
+    // Initialise with stored or default user/profile so authentication is never a blocker
+    const [user, setUser] = useState(() => {
+        try {
+            const saved = localStorage.getItem(STORAGE_KEY_USER)
+            return saved ? JSON.parse(saved) : DEFAULT_USER
+        } catch {
+            return DEFAULT_USER
+        }
     })
 
+    const [profile, setProfile] = useState(() => {
+        try {
+            const saved = localStorage.getItem(STORAGE_KEY_PROFILE)
+            return saved ? JSON.parse(saved) : DEFAULT_PROFILE
+        } catch {
+            return DEFAULT_PROFILE
+        }
+    })
+
+    const [loading, setLoading] = useState(false)
+    const [isAdminAuth, setIsAdminAuth] = useState(true)
+
+    // Save to localStorage whenever user or profile updates
     useEffect(() => {
-        // Restore session from InsForge
-        const checkUser = async () => {
+        if (user) {
+            localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(user))
+        }
+    }, [user])
+
+    useEffect(() => {
+        if (profile) {
+            localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(profile))
+        }
+    }, [profile])
+
+    // Load profile from database/backend if available
+    useEffect(() => {
+        let isMounted = true
+        async function syncProfile() {
+            if (!user?.id) return
             try {
-                const { data, error } = await insforge.auth.getCurrentUser()
-                if (data?.user) {
-                    setUser(data.user)
-                    // Fetch profile from our public.profiles table
-                    let { data: profData } = await insforge.database
-                        .from('profiles')
-                        .select('*')
-                        .eq('id', data.user.id)
-                        .maybeSingle()
-                    
-                    if (!profData) {
-                        // Self-healing: Create missing profile
-                        // Extract name from email if auth user name is missing
-                        const fallbackName = data.user.email?.split('@')[0] || 'EcoViber'
-                        const displayName = data.user.name || fallbackName
-                        
-                        const { data: newProf, error: insErr } = await insforge.database
-                            .from('profiles')
-                            .insert({
-                                id: data.user.id,
-                                name: displayName,
-                                contact_email: data.user.email,
-                                eco_points: 10,
-                                role: 'student'
-                            })
-                            .select()
-                            .single()
-                        if (!insErr) profData = newProf
-                    }
-                    
-                    setProfile(profData || { id: data.user.id, name: data.user.email?.split('@')[0] || 'User' })
+                const remoteProfile = await db.getById('profiles', user.id)
+                if (remoteProfile && isMounted) {
+                    setProfile(prev => ({ ...prev, ...remoteProfile }))
                 }
-            } catch (err) {
-                console.error('Session check failed:', err)
-            } finally {
-                setLoading(false)
+            } catch {
+                // If backend is not available yet, local state remains active seamlessly
             }
         }
-        checkUser()
-    }, [])
+        syncProfile()
+        return () => { isMounted = false }
+    }, [user?.id])
 
-    async function signUp({ studentId, email, name, department, year, password }) {
-        const cleanStudentId = studentId.trim()
+    async function signUp({ studentId, email, name, department, year }) {
+        const cleanStudentId = (studentId || 'ECO2026').trim()
         const loginEmail = email ? email.trim().toLowerCase() : `${cleanStudentId.toLowerCase()}@ecovibe.campus`
-        
-        const { data, error } = await insforge.auth.signUp({
+        const newUserId = `student-${cleanStudentId.toLowerCase().replace(/[^a-z0-9]/g, '')}`
+
+        const newUser = {
+            id: newUserId,
             email: loginEmail,
-            password,
-            name
-        })
-
-        if (error) throw error
-
-        if (data?.user) {
-            // Create entry in public.profiles table
-            const { error: profError } = await insforge.database
-                .from('profiles')
-                .insert({
-                    id: data.user.id,
-                    student_id: cleanStudentId,
-                    contact_email: loginEmail,
-                    name,
-                    department,
-                    year,
-                    eco_points: 10, // 10 point welcome bonus
-                    role: 'student'
-                })
-            
-            if (profError) console.error('Profile creation error:', profError)
-
-            setUser(data.user)
-            setProfile({ 
-                id: data.user.id, 
-                student_id: cleanStudentId, 
-                name, 
-                department, 
-                year,
-                eco_points: 10, 
-                role: 'student' 
-            })
+            name: name || 'Eco Student'
         }
 
-        return data
+        const newProfile = {
+            id: newUserId,
+            student_id: cleanStudentId,
+            contact_email: loginEmail,
+            name: name || 'Eco Student',
+            department: department || 'Environmental Science',
+            year: Number(year) || 1,
+            eco_points: 10,
+            streak: 1,
+            role: 'student',
+            created_at: new Date().toISOString()
+        }
+
+        setUser(newUser)
+        setProfile(newProfile)
+
+        try {
+            await db.insert('profiles', newProfile)
+        } catch (err) {
+            console.warn('Could not persist profile to backend:', err?.message)
+        }
+
+        return { user: newUser, profile: newProfile }
     }
 
-    async function signIn({ studentId, password }) {
-        const cleanId = studentId.trim()
-        let loginEmail = cleanId
+    async function signIn({ studentId }) {
+        const cleanId = (studentId || 'ECO2026').trim()
+        const resolvedUserId = cleanId === 'admin' ? 'admin-001' : `student-${cleanId.toLowerCase().replace(/[^a-z0-9]/g, '')}`
 
-        if (!cleanId.includes('@')) {
-            // Resolve Roll Number to Email
-            const { data } = await insforge.database
-                .from('profiles')
-                .select('contact_email')
-                .eq('student_id', cleanId)
-                .maybeSingle()
-            
-            if (data?.contact_email) {
-                loginEmail = data.contact_email.trim()
-            } else {
-                loginEmail = `${cleanId.toLowerCase()}@ecovibe.campus`
-            }
-        } else {
-            loginEmail = cleanId.toLowerCase()
+        const resolvedUser = {
+            id: resolvedUserId,
+            email: `${cleanId.toLowerCase()}@ecovibe.campus`,
+            name: cleanId === 'admin' ? 'Campus Admin' : (profile?.name || cleanId)
         }
 
-        const { data, error } = await insforge.auth.signInWithPassword({
-            email: loginEmail,
-            password
-        })
-
-        if (error) throw error
-
-        if (data?.user) {
-            setUser(data.user)
-            let { data: profData } = await insforge.database
-                .from('profiles')
-                .select('*')
-                .eq('id', data.user.id)
-                .maybeSingle()
-            
-            if (!profData) {
-                // Self-healing: Create missing profile upon login
-                const { data: newProf } = await insforge.database
-                    .from('profiles')
-                    .insert({
-                        id: data.user.id,
-                        name: data.user.name || 'New User',
-                        contact_email: data.user.email,
-                        eco_points: 10,
-                        role: 'student'
-                    })
-                    .select()
-                    .single()
-                profData = newProf
-            }
-            setProfile(profData)
+        const resolvedProfile = cleanId === 'admin' ? {
+            id: 'admin-001',
+            student_id: 'ADMIN',
+            contact_email: 'admin@ecovibe.campus',
+            name: 'Campus Admin',
+            department: 'Sustainability Office',
+            year: 4,
+            eco_points: 500,
+            streak: 10,
+            role: 'admin',
+            created_at: new Date().toISOString()
+        } : {
+            ...profile,
+            id: resolvedUserId,
+            student_id: cleanId,
         }
-        return data
+
+        setUser(resolvedUser)
+        setProfile(resolvedProfile)
+        if (cleanId === 'admin') setIsAdminAuth(true)
+
+        return { user: resolvedUser, profile: resolvedProfile }
     }
-
 
     async function signOut() {
-        await insforge.auth.signOut()
-        setUser(null)
-        setProfile(null)
-        setIsAdminAuth(false)
-        localStorage.removeItem('ecovibe_admin')
+        // In no-auth mode, reset to standard demo student profile
+        setUser(DEFAULT_USER)
+        setProfile(DEFAULT_PROFILE)
+        setIsAdminAuth(true)
     }
 
     function setAdminAuth(val) {
         setIsAdminAuth(val)
-        if (val) localStorage.setItem('ecovibe_admin', 'true')
-        else localStorage.removeItem('ecovibe_admin')
     }
 
     function adminLogout() {
         setIsAdminAuth(false)
-        localStorage.removeItem('ecovibe_admin')
     }
 
     async function updateProfile(updates) {
         if (!user) return
-        
-        // Update public profiles table
-        const { data, error } = await insforge.database
-            .from('profiles')
-            .update(updates)
-            .eq('id', user.id)
-            .select()
-            .single()
-        
-        if (error) throw error
-        
-        setProfile(data)
-        return data
+        const updated = { ...profile, ...updates }
+        setProfile(updated)
+
+        try {
+            await db.update('profiles', user.id, updates)
+        } catch (err) {
+            console.warn('Could not persist profile updates to backend:', err?.message)
+        }
+
+        return updated
     }
 
     const value = {
@@ -206,11 +192,15 @@ export function AuthProvider({ children }) {
         updateProfile,
         fetchProfile: async () => {
             if (!user) return
-            const { data } = await insforge.database.from('profiles').select('*').eq('id', user.id).single()
-            setProfile(data)
+            try {
+                const data = await db.getById('profiles', user.id)
+                if (data) setProfile(data)
+            } catch {
+                // Keep local
+            }
         },
-        isAdmin: profile?.role === 'admin' || isAdminAuth,
-        isAdminAuth,
+        isAdmin: true, // Always allow admin view during no-auth mode
+        isAdminAuth: true,
         setAdminAuth,
         adminLogout,
     }

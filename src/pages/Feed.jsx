@@ -8,7 +8,6 @@ import {
     MessageCircle, Tag, Clock
 } from 'lucide-react'
 
-import { insforge } from '../lib/insforge'
 
 const TAGS = ['🌱 Tree Planting', '♻️ Recycling', '🚲 Cycling', '🥗 Veg Diet', '⚡ Energy Saving', '📦 Reuse', '🌍 Climate Action']
 
@@ -52,29 +51,18 @@ export default function Feed() {
                 return 
             }
 
-            const postIds = sorted.map(p => p.id)
+            const postIds = new Set(sorted.map(p => p.id))
 
-            // 2. Batch fetch ALL related metadata in parallel (Likes, Comments)
-            const [likesRes, commentsRes] = await Promise.all([
-                insforge.database.from('post_likes').select('*').in('post_id', postIds),
-                insforge.database.from('post_comments').select('*').in('post_id', postIds)
+            // 2. Fetch related metadata in parallel (Likes, Comments, Profiles)
+            const [allLikesRaw, allCommentsRaw, allProfilesRaw] = await Promise.all([
+                db.getAll('post_likes').catch(() => []),
+                db.getAll('post_comments').catch(() => []),
+                db.getAll('profiles').catch(() => [])
             ])
 
-            const allLikes = likesRes.data || []
-            const allComments = commentsRes.data || []
-
-            // 3. Batch fetch ALL profiles for both post authors and comment authors
-            const userIds = new Set([
-                ...sorted.map(p => p.user_id),
-                ...allComments.map(c => c.user_id)
-            ])
-
-            const { data: profiles } = await insforge.database
-                .from('profiles')
-                .select('*')
-                .in('id', Array.from(userIds))
-            
-            const profileMap = (profiles || []).reduce((acc, p) => ({ ...acc, [p.id]: p }), {})
+            const allLikes = (allLikesRaw || []).filter(l => postIds.has(l.post_id))
+            const allComments = (allCommentsRaw || []).filter(c => postIds.has(c.post_id))
+            const profileMap = (allProfilesRaw || []).reduce((acc, p) => ({ ...acc, [p.id]: p }), {})
 
             // 4. Map everything together in-memory (No more N+1 requests!)
             const enriched = sorted.map(post => ({
@@ -235,13 +223,17 @@ export default function Feed() {
                                     <img src={post.image_url} alt="" style={{ width: '100%', height: '256px', objectFit: 'cover', borderRadius: '12px', marginBottom: '12px' }} />
                                 )}
 
-                                {post.tags?.length > 0 && (
-                                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
-                                        {post.tags.map(t => (
-                                            <span key={t} style={{ padding: '2px 8px', background: '#e8f5e9', color: '#2e7d32', borderRadius: '100px', fontSize: '10px', fontWeight: 500 }}>{t}</span>
-                                        ))}
-                                    </div>
-                                )}
+                                {(() => {
+                                    const rawTags = Array.isArray(post.tags) ? post.tags : (typeof post.tags === 'string' ? post.tags.split(',').map(s => s.trim()).filter(Boolean) : [])
+                                    if (rawTags.length === 0) return null
+                                    return (
+                                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '12px' }}>
+                                            {rawTags.map(t => (
+                                                <span key={t} style={{ padding: '2px 8px', background: '#e8f5e9', color: '#2e7d32', borderRadius: '100px', fontSize: '10px', fontWeight: 500 }}>{t}</span>
+                                            ))}
+                                        </div>
+                                    )
+                                })()}
 
                                 {/* Actions */}
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px', paddingTop: '8px', borderTop: '1px solid #f3f4f6' }}>

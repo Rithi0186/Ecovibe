@@ -41,7 +41,15 @@ export default function Dashboard() {
             const monthStart = new Date(now.getFullYear(), now.getMonth(), 1).toISOString()
             const weekStart = new Date(now.getTime() - 7 * 86400000).toISOString()
 
-            const allLogs = await db.query('co2_logs', { user_id: user.id })
+            const [allLogsRaw, leadersRaw, posts, reports, listings] = await Promise.all([
+                db.query('co2_logs', { user_id: user?.id }).catch(() => []),
+                db.getAll('profiles').catch(() => []),
+                db.query('posts', { user_id: user?.id }).catch(() => []),
+                db.query('waste_reports', { user_id: user?.id }).catch(() => []),
+                db.query('marketplace_listings', { user_id: user?.id }).catch(() => [])
+            ])
+            const allLogs = allLogsRaw || []
+            const leaders = leadersRaw || []
             const monthLogs = allLogs.filter(l => l.created_at >= monthStart)
 
             const monthlyCO2 = monthLogs.reduce((s, l) => s + Number(l.co2_kg || 0), 0)
@@ -66,31 +74,52 @@ export default function Dashboard() {
             })
             setWeeklyData(Object.entries(dayMap).map(([day, co2]) => ({ day, co2: parseFloat(co2.toFixed(2)) })))
 
-            const leaders = await db.getAll('profiles')
             const sortedLeaders = (leaders || [])
                 .sort((a, b) => (b.eco_points || 0) - (a.eco_points || 0))
                 .slice(0, 10)
             setLeaderboard(sortedLeaders)
-            setRank(sortedLeaders.findIndex(l => l.id === user.id) + 1 || '—')
+            setRank(sortedLeaders.findIndex(l => l.id === user?.id) + 1 || '—')
 
-            // Fetch other activities
-            const postsPromise = db.query('posts', { user_id: user.id }).catch(() => [])
-            const reportsPromise = db.query('waste_reports', { user_id: user.id }).catch(() => [])
-            const listingsPromise = db.query('marketplace_listings', { user_id: user.id }).catch(() => [])
-            const [posts, reports, listings] = await Promise.all([postsPromise, reportsPromise, listingsPromise])
-
-            const formattedLogs = allLogs.map(l => ({ ...l, act_type: 'co2_log', title: `${l.category} Activity`, subtitle: `${Number(l.co2_kg).toFixed(1)} kg CO2`, points: l.points_earned, Icon: CAT_ICONS[l.category] || Activity }))
-            const formattedPosts = posts.map(p => ({ ...p, act_type: 'post', title: 'Community Post', subtitle: p.content.substring(0, 30) + (p.content.length > 30 ? '...' : ''), points: p.points_awarded || 0, Icon: MessageSquare }))
-            const formattedReports = reports.map(r => ({ ...r, act_type: 'report', title: 'Submitted Report', subtitle: r.category || 'General', points: r.points_awarded || 0, Icon: AlertTriangle }))
-            const formattedListings = listings.map(l => ({ ...l, act_type: 'listing', title: 'GreenSwap Item', subtitle: l.title, points: 0, Icon: ShoppingBag }))
+            const formattedLogs = (allLogs || []).map(l => ({
+                ...l,
+                act_type: 'co2_log',
+                title: `${l.category || 'General'} Activity`,
+                subtitle: `${Number(l.co2_kg || 0).toFixed(1)} kg CO2`,
+                points: l.points_earned || 0,
+                Icon: CAT_ICONS[l.category] || Activity
+            }))
+            const formattedPosts = (posts || []).map(p => ({
+                ...p,
+                act_type: 'post',
+                title: 'Community Post',
+                subtitle: (p.content || '').substring(0, 30) + ((p.content || '').length > 30 ? '...' : ''),
+                points: p.points_awarded || 0,
+                Icon: MessageSquare
+            }))
+            const formattedReports = (reports || []).map(r => ({
+                ...r,
+                act_type: 'report',
+                title: 'Submitted Report',
+                subtitle: r.category || 'General',
+                points: r.points_awarded || 0,
+                Icon: AlertTriangle
+            }))
+            const formattedListings = (listings || []).map(l => ({
+                ...l,
+                act_type: 'listing',
+                title: 'GreenSwap Item',
+                subtitle: l.title || 'Item',
+                points: 0,
+                Icon: ShoppingBag
+            }))
 
             const recent = [...formattedLogs, ...formattedPosts, ...formattedReports, ...formattedListings]
-                .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+                .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
                 .slice(0, 5)
             setRecentActivity(recent)
 
-            setStats({ monthlyCO2, lifetimeCO2, weeklyCO2 })
-            setTips(generateEcoTips(allLogs.filter(l => new Date(l.created_at) >= new Date(now.getTime() - 7 * 86400000))))
+            setStats({ monthlyCO2: monthlyCO2 || 0, lifetimeCO2: lifetimeCO2 || 0, weeklyCO2: weeklyCO2 || 0 })
+            setTips(generateEcoTips((allLogs || []).filter(l => new Date(l.created_at || 0) >= new Date(now.getTime() - 7 * 86400000))))
         } catch (err) { console.error('Dashboard error:', err) }
         finally { setLoading(false) }
     }
@@ -106,14 +135,15 @@ export default function Dashboard() {
     }
 
     const monthlyTarget = 50
-    const progressPct = stats ? Math.min(100, (stats.monthlyCO2 / monthlyTarget) * 100) : 0
-    const pieData = [{ name: 'Used', value: progressPct }, { name: 'Remaining', value: 100 - progressPct }]
+    const currentMonthly = stats?.monthlyCO2 || 0
+    const progressPct = Math.min(100, (currentMonthly / monthlyTarget) * 100)
+    const pieData = [{ name: 'Used', value: progressPct }, { name: 'Remaining', value: Math.max(0, 100 - progressPct) }]
 
     const statItems = [
-        { icon: Leaf, color: '#4caf50', label: 'Monthly CO2', val: `${stats?.monthlyCO2?.toFixed(1)} kg`, sub: `Target: ${monthlyTarget} kg` },
+        { icon: Leaf, color: '#4caf50', label: 'Monthly CO2', val: `${currentMonthly.toFixed(1)} kg`, sub: `Target: ${monthlyTarget} kg` },
         { icon: Flame, color: '#f59e0b', label: 'Streak', val: `${profile?.streak || 0} days`, sub: 'Keep it going!' },
-        { icon: TrendingDown, color: '#10b981', label: 'Weekly Savings', val: `${stats?.weeklyCO2?.toFixed(1)} kg`, sub: 'This week' },
-        { icon: Trophy, color: '#8b5cf6', label: 'Campus Rank', val: `#${rank}`, sub: `${profile?.eco_points || 0} EcoPoints` },
+        { icon: TrendingDown, color: '#10b981', label: 'Weekly Savings', val: `${(stats?.weeklyCO2 || 0).toFixed(1)} kg`, sub: 'This week' },
+        { icon: Trophy, color: '#8b5cf6', label: 'Campus Rank', val: `#${rank || '—'}`, sub: `${profile?.eco_points || 0} EcoPoints` },
     ]
 
     return (

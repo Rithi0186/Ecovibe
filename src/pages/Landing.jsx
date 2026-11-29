@@ -127,11 +127,11 @@ export default function Landing() {
                         Join your campus green revolution. Track your carbon footprint, earn rewards for sustainable choices, and trade pre-loved items.
                     </p>
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '16px', flexWrap: 'wrap' }}>
-                        <Link to="/signup" className="eco-btn" style={{
+                        <Link to="/dashboard" className="eco-btn" style={{
                             fontSize: '17px', padding: '16px 32px',
                             display: 'inline-flex', alignItems: 'center', gap: '8px'
                         }}>
-                            Get Started <ArrowRight size={20} />
+                            Open Dashboard <ArrowRight size={20} />
                         </Link>
                         <a href="#how-it-works" style={{
                             padding: '16px 32px', borderRadius: '12px',
@@ -305,11 +305,11 @@ export default function Landing() {
                     <p style={{ color: '#6b7280', marginBottom: '32px', fontSize: '16px' }}>
                         Join thousands of students building a sustainable future, one action at a time.
                     </p>
-                    <Link to="/signup" className="eco-btn" style={{
+                    <Link to="/dashboard" className="eco-btn" style={{
                         fontSize: '17px', padding: '16px 40px',
                         display: 'inline-flex', alignItems: 'center', gap: '8px'
                     }}>
-                        Start Your Journey <ArrowRight size={20} />
+                        Enter EcoVibe <ArrowRight size={20} />
                     </Link>
                 </div>
             </section>

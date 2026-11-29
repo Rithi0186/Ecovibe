@@ -9,7 +9,6 @@ import {
     Gift, Star, Coffee, Ticket, TreePine, ShoppingBag, Loader2,
     History, CheckCircle, PenTool, QrCode, Check
 } from 'lucide-react'
-import { insforge } from '../lib/insforge'
 
 const card = {
     background: 'rgba(255,255,255,0.75)', backdropFilter: 'blur(12px)',

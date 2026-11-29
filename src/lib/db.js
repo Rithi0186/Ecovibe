@@ -1,78 +1,310 @@
-import { insforge } from './insforge'
+/**
+ * EcoVibe 2.0 - Spring Boot REST API Client & Database Layer
+ *
+ * Connects directly to Spring Boot backend running on http://localhost:8080/api.
+ * Includes resilient offline/mock cache fallback so the frontend remains fully
+ * operational even before the Spring Boot process is started.
+ */
+
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
+
+// Initial seed data for fallback mode
+const INITIAL_FALLBACK_STORE = {
+    profiles: [
+        {
+            id: 'student-eco-001',
+            student_id: 'ECO2026',
+            name: 'Eco Student',
+            contact_email: 'student@ecovibe.campus',
+            department: 'Environmental Science',
+            year: 3,
+            eco_points: 120,
+            streak: 5,
+            role: 'student',
+            created_at: new Date().toISOString()
+        },
+        {
+            id: 'admin-001',
+            student_id: 'ADMIN',
+            name: 'Campus Admin',
+            contact_email: 'admin@ecovibe.campus',
+            department: 'Sustainability Office',
+            year: 4,
+            eco_points: 500,
+            streak: 10,
+            role: 'admin',
+            created_at: new Date().toISOString()
+        }
+    ],
+    campus_points: [
+        { id: '1', name: 'Main Library', description: 'Central campus library', lat: 12.9716, lng: 77.5946, map_x: 45, map_y: 30, icon: 'book-open' },
+        { id: '2', name: 'Canteen Block', description: 'Main canteen area', lat: 12.9720, lng: 77.5950, map_x: 60, map_y: 45, icon: 'utensils' },
+        { id: '3', name: 'Admin Block', description: 'Administrative offices', lat: 12.9712, lng: 77.5942, map_x: 30, map_y: 20, icon: 'building' },
+        { id: '4', name: 'Main Gate', description: 'Primary entrance', lat: 12.9708, lng: 77.5940, map_x: 15, map_y: 50, icon: 'door-open' },
+        { id: '5', name: 'Hostel Complex', description: 'Residential area', lat: 12.9724, lng: 77.5954, map_x: 75, map_y: 35, icon: 'home' }
+    ],
+    challenges: [
+        { id: 'c1', title: 'Walk to Class', description: 'Walk instead of motorized transport', frequency: 'daily', points: 15, icon: 'footprints', active: true },
+        { id: 'c2', title: 'Meatless Monday', description: 'Have vegetarian meals today', frequency: 'daily', points: 20, icon: 'salad', active: true },
+        { id: 'c3', title: 'Recycle Right', description: 'Properly recycle 3 items', frequency: 'daily', points: 10, icon: 'recycle', active: true },
+        { id: 'c4', title: 'Power Down', description: 'Reduce screen time by 2 hours', frequency: 'daily', points: 10, icon: 'battery-low', active: true },
+        { id: 'c5', title: 'Green Commute Week', description: 'Use walking or cycling for 5 days', frequency: 'weekly', points: 75, icon: 'bike', active: true },
+        { id: 'c6', title: 'Zero Waste Challenge', description: 'Produce no non-recyclable waste for 1 week', frequency: 'weekly', points: 100, icon: 'leaf', active: true }
+    ],
+    rewards: [
+        { id: 'r1', title: 'Canteen 10% Off', description: '10% discount on your next canteen meal', points_cost: 100, vendor: 'Campus Canteen', icon: 'utensils', active: true },
+        { id: 'r2', title: 'Free Coffee', description: 'One free coffee at the campus café', points_cost: 50, vendor: 'Campus Café', icon: 'coffee', active: true },
+        { id: 'r3', title: 'Stationery Coupon', description: '₹50 off on stationery purchases', points_cost: 150, vendor: 'Campus Store', icon: 'pen-tool', active: true },
+        { id: 'r4', title: 'Event Pass', description: 'Free entry to the next cultural event', points_cost: 200, vendor: 'Student Council', icon: 'ticket', active: true },
+        { id: 'r5', title: 'Plant a Tree', description: 'Tree planted in your name on campus', points_cost: 300, vendor: 'Green Club', icon: 'tree-pine', active: true }
+    ],
+    badges: [
+        { id: 'b1', name: 'First Steps', description: 'Logged your first CO2 entry', icon: 'footprints', requirement: 'first_log' },
+        { id: 'b2', name: 'Eco Warrior', description: 'Completed 10 challenges', icon: 'shield', requirement: '10_challenges' },
+        { id: 'b3', name: 'Green Trader', description: 'Made your first swap on GreenSwap', icon: 'repeat', requirement: 'first_swap' },
+        { id: 'b4', name: 'Social Butterfly', description: 'Created 5 posts on the feed', icon: 'message-circle', requirement: '5_posts' },
+        { id: 'b5', name: 'Point Master', description: 'Earned 500 EcoPoints', icon: 'star', requirement: '500_points' },
+        { id: 'b6', name: 'Streak Champion', description: 'Maintained a 7-day streak', icon: 'flame', requirement: '7_streak' },
+        { id: 'b7', name: 'Tree Hugger', description: 'Redeemed Plant a Tree reward', icon: 'tree-pine', requirement: 'tree_reward' }
+    ],
+    eco_drives: [
+        { id: 'd1', title: 'Campus Clean-Up Drive', description: 'Collect and segregate waste around campus grounds', date: '2026-12-05', location: 'Central Ground', organizer: 'Green Club', category: 'Cleanup', points: 50, status: 'upcoming' },
+        { id: 'd2', title: 'Tree Plantation Campaign', description: 'Plant 100 native saplings', date: '2026-12-12', location: 'Sports Perimeter', organizer: 'Eco Council', category: 'Plantation', points: 75, status: 'upcoming' }
+    ],
+    marketplace_listings: [
+        { id: 'm1', user_id: 'student-eco-001', student_id: 'ECO2026', type: 'exchange', title: 'Engineering Mathematics Textbook (4th Ed)', description: 'Clean condition, barely used.', category: 'Books', subcategory: 'Textbooks', condition: 'Good', price_type: 'swap', price_amount: 0, status: 'active', created_at: new Date().toISOString() },
+        { id: 'm2', user_id: 'student-eco-001', student_id: 'ECO2026', type: 'craft', title: 'Upcycled Denim Tote Bag', description: 'Handcrafted durable bag from recycled jeans.', category: 'Crafts', subcategory: 'Bags', condition: 'New', price_type: 'minimal', price_amount: 120, status: 'active', created_at: new Date().toISOString() }
+    ],
+    posts: [
+        { id: 'p1', user_id: 'student-eco-001', student_id: 'ECO2026', content: 'Biked to college today instead of taking an auto! Saved 1.8kg CO2 🚲🌿', tags: ['🚲 Cycling', '🌍 Climate Action'], points_awarded: 5, created_at: new Date().toISOString() }
+    ],
+    post_likes: [],
+    post_comments: [],
+    co2_logs: [],
+    swap_requests: [],
+    waste_reports: [],
+    drive_participation: [],
+    challenge_completions: [],
+    redemptions: [],
+    user_badges: []
+}
+
+function getLocalStore(table) {
+    try {
+        const key = `ecovibe_db_${table}`
+        const saved = localStorage.getItem(key)
+        if (saved) return JSON.parse(saved)
+        const initial = INITIAL_FALLBACK_STORE[table] || []
+        localStorage.setItem(key, JSON.stringify(initial))
+        return initial
+    } catch {
+        return INITIAL_FALLBACK_STORE[table] || []
+    }
+}
+
+function setLocalStore(table, data) {
+    try {
+        localStorage.setItem(`ecovibe_db_${table}`, JSON.stringify(data))
+    } catch {
+        // Ignore quota
+    }
+}
+
+async function request(url, options = {}) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 2500)
+    try {
+        const res = await fetch(url, {
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...(options.headers || {})
+            },
+            signal: controller.signal
+        })
+        clearTimeout(timeout)
+        if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`)
+        }
+        return await res.json()
+    } catch (err) {
+        clearTimeout(timeout)
+        throw err
+    }
+}
 
 export const db = {
     /** Get all rows from a table */
     async getAll(table) {
-        const { data, error } = await insforge.database.from(table).select('*')
-        if (error) throw error
-        return data || []
+        try {
+            return await request(`${API_BASE}/db/${table}`)
+        } catch {
+            return getLocalStore(table)
+        }
     },
 
     /** Get a single row by ID */
     async getById(table, id) {
-        const { data, error } = await insforge.database.from(table).select('*').eq('id', id).maybeSingle()
-        if (error) throw error
-        return data
+        try {
+            return await request(`${API_BASE}/db/${table}/${id}`)
+        } catch {
+            const list = getLocalStore(table)
+            return list.find(item => item.id === id || item.student_id === id) || null
+        }
     },
 
     /** Insert a new row */
     async insert(table, record) {
-        const { data, error } = await insforge.database.from(table).insert([record]).select().single()
-        if (error) throw error
-        return data
+        const item = {
+            id: record.id || `id-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
+            created_at: record.created_at || new Date().toISOString(),
+            ...record
+        }
+
+        try {
+            const created = await request(`${API_BASE}/db/${table}`, {
+                method: 'POST',
+                body: JSON.stringify(item)
+            })
+            // Update local fallback cache
+            const list = getLocalStore(table)
+            setLocalStore(table, [created, ...list.filter(x => x.id !== created.id)])
+            return created
+        } catch {
+            const list = getLocalStore(table)
+            const updated = [item, ...list]
+            setLocalStore(table, updated)
+            return item
+        }
     },
 
     /** Update a row by ID */
     async update(table, id, updates) {
-        const { data, error } = await insforge.database.from(table).update(updates).eq('id', id).select().single()
-        if (error) throw error
-        return data
+        try {
+            const updated = await request(`${API_BASE}/db/${table}/${id}`, {
+                method: 'PUT',
+                body: JSON.stringify(updates)
+            })
+            const list = getLocalStore(table)
+            setLocalStore(table, list.map(x => x.id === id ? { ...x, ...updated } : x))
+            return updated
+        } catch {
+            const list = getLocalStore(table)
+            let updatedItem = null
+            const updatedList = list.map(item => {
+                if (item.id === id) {
+                    updatedItem = { ...item, ...updates }
+                    return updatedItem
+                }
+                return item
+            })
+            setLocalStore(table, updatedList)
+            return updatedItem || updates
+        }
     },
 
     /** Delete a row by ID */
     async remove(table, id) {
-        const { error } = await insforge.database.from(table).delete().eq('id', id)
-        if (error) throw error
-    },
-
-    /** Query rows with filters (supports simple equality for compatibility) */
-    async query(table, filterFnOrObj) {
-        let query = insforge.database.from(table).select('*')
-        
-        // If it's an object, we can apply .eq() filters
-        if (typeof filterFnOrObj === 'object' && filterFnOrObj !== null) {
-            Object.entries(filterFnOrObj).forEach(([key, val]) => {
-                query = query.eq(key, val)
+        try {
+            await request(`${API_BASE}/db/${table}/${id}`, {
+                method: 'DELETE'
             })
+        } catch {
+            // Local fallback
         }
-        
-        const { data, error } = await query
-        if (error) throw error
-        
-        // If a function was passed, we apply it in-memory (legacy support)
-        if (typeof filterFnOrObj === 'function') {
-            return (data || []).filter(filterFnOrObj)
-        }
-        
-        return data || []
+        const list = getLocalStore(table)
+        setLocalStore(table, list.filter(item => item.id !== id))
     },
 
-    /** Count rows (simplified) */
+    /** Delete alias */
+    async delete(table, id) {
+        return this.remove(table, id)
+    },
+
+    /** Query rows with filters */
+    async query(table, filterFnOrObj) {
+        try {
+            let url = `${API_BASE}/db/${table}`
+            if (typeof filterFnOrObj === 'object' && filterFnOrObj !== null) {
+                const queryParams = new URLSearchParams()
+                Object.entries(filterFnOrObj).forEach(([k, v]) => {
+                    if (v !== undefined && v !== null) queryParams.append(k, String(v))
+                })
+                const qs = queryParams.toString()
+                if (qs) url += `?${qs}`
+            }
+            const data = await request(url)
+            let result = data || []
+            if (typeof filterFnOrObj === 'function') {
+                return result.filter(filterFnOrObj)
+            }
+            if (typeof filterFnOrObj === 'object' && filterFnOrObj !== null) {
+                return result.filter(item => {
+                    return Object.entries(filterFnOrObj).every(([k, v]) => {
+                        if (v === undefined || v === null || v === '') return true
+                        return String(item[k]) === String(v)
+                    })
+                })
+            }
+            return result
+        } catch {
+            const list = getLocalStore(table)
+            if (typeof filterFnOrObj === 'function') {
+                return list.filter(filterFnOrObj)
+            }
+            if (typeof filterFnOrObj === 'object' && filterFnOrObj !== null) {
+                return list.filter(item => {
+                    return Object.entries(filterFnOrObj).every(([k, v]) => String(item[k]) === String(v))
+                })
+            }
+            return list
+        }
+    },
+
+    /** Count rows */
     async count(table, filterObj) {
         const results = await this.query(table, filterObj)
-        return results.length
+        return (results || []).length
     },
 
-    /** Storage: Upload a file to a bucket */
+    /** Upload a file (multipart to Spring Boot or local base64 fallback) */
     async upload(bucket, path, file) {
-        const { data, error } = await insforge.storage.from(bucket).upload(path, file)
-        if (error) throw error
-        return data
+        if (!file) return { url: null, path }
+
+        try {
+            const formData = new FormData()
+            formData.append('file', file)
+            formData.append('path', path)
+            formData.append('bucket', bucket)
+
+            const res = await fetch(`${API_BASE}/upload`, {
+                method: 'POST',
+                body: formData
+            })
+            if (res.ok) {
+                const data = await res.json()
+                return { data, url: data.url || data.publicUrl }
+            }
+        } catch {
+            // Fallback: Read as Data URL
+        }
+
+        return new Promise((resolve) => {
+            const reader = new FileReader()
+            reader.onloadend = () => {
+                resolve({ data: { url: reader.result }, url: reader.result, publicUrl: reader.result })
+            }
+            reader.onerror = () => {
+                resolve({ data: { url: null }, url: null })
+            }
+            reader.readAsDataURL(file)
+        })
     },
 
-    /** Storage: Get a public URL for a file */
+    /** Get public URL for an uploaded file */
     getPublicUrl(bucket, path) {
-        const { data } = insforge.storage.from(bucket).getPublicUrl(path)
-        return data.publicUrl
+        if (!path) return ''
+        if (path.startsWith('http') || path.startsWith('data:')) return path
+        return `${API_BASE}/uploads/${path}`
     }
 }

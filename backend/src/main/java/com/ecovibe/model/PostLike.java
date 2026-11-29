@@ -1,0 +1,46 @@
+package com.ecovibe.model;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
+import jakarta.persistence.*;
+import java.time.Instant;
+import java.util.UUID;
+
+@Entity
+@Table(name = "post_likes", uniqueConstraints = {
+    @UniqueConstraint(columnNames = {"post_id", "user_id"})
+})
+public class PostLike {
+
+    @Id
+    private String id;
+
+    @JsonProperty("post_id")
+    @Column(name = "post_id")
+    private String postId;
+
+    @JsonProperty("user_id")
+    @Column(name = "user_id")
+    private String userId;
+
+    @JsonProperty("created_at")
+    @Column(name = "created_at")
+    private String createdAt;
+
+    public PostLike() {
+        if (this.id == null) this.id = UUID.randomUUID().toString();
+        if (this.createdAt == null) this.createdAt = Instant.now().toString();
+    }
+
+    public String getId() { return id; }
+    public void setId(String id) { this.id = id; }
+
+    public String getPostId() { return postId; }
+    public void setPostId(String postId) { this.postId = postId; }
+
+    public String getUserId() { return userId; }
+    public void setUserId(String userId) { this.userId = userId; }
+
+    public String getCreatedAt() { return createdAt; }
+    public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
+}
+

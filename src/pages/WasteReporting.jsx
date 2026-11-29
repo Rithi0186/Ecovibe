@@ -5,7 +5,7 @@ import { db } from '../lib/db'
 import { 
     Trash2, AlertTriangle, MapPin, Camera, 
     CheckCircle, Loader2, Send, History, 
-    X, Info, Clock, Check
+    X, Info, Clock, Check, Wifi, FlaskConical
 } from 'lucide-react'
 import Modal from '../components/Modal'
 
@@ -36,6 +36,7 @@ export default function WasteReporting() {
     const [form, setForm] = useState({
         type: 'waste',
         location: '',
+        equipment: '',
         description: '',
         photo: null
     })
@@ -43,7 +44,13 @@ export default function WasteReporting() {
 
     const LOCATIONS = [
         'Main Canteen', 'Library Corridor', 'Admin Gate', 'Hostel A Block', 
-        'Hostel B Block', 'Sports Complex', 'Auditorium', 'CS Lab Entrance'
+        'Hostel B Block', 'Sports Complex', 'Auditorium', 'CS Lab Entrance',
+        'Physics Lab', 'Chemistry Lab', 'Biology Lab', 'Mechanical Workshop'
+    ]
+
+    const EQUIPMENTS = [
+        'Microscope', 'Centrifuge', 'Bunsen Burner', 'Spectrophotometer',
+        'Oscilloscope', 'Multimeter', '3D Printer', 'CNC Machine', 'Vernier Caliper'
     ]
 
     useEffect(() => {
@@ -79,17 +86,21 @@ export default function WasteReporting() {
                 photoUrl = data.url
             }
 
+            const finalDescription = form.type === 'lab' 
+                ? `[Equipment: ${form.equipment}] ${form.description}`
+                : form.description
+
             await db.insert('waste_reports', {
                 user_id: user.id,
                 type: form.type,
                 location: form.location,
-                description: form.description,
+                description: finalDescription,
                 photo_url: photoUrl,
                 status: 'pending' // pending, resolved, investigation
             })
             
             toast.success('Report submitted! Campus staff notified. 🚀')
-            setForm({ type: 'waste', location: '', description: '', photo: null })
+            setForm({ type: 'waste', location: '', equipment: '', description: '', photo: null })
             setPhotoPreview(null)
             await loadReports()
         } catch (err) {
@@ -127,17 +138,19 @@ export default function WasteReporting() {
                         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                             <div>
                                 <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, color: '#374151', marginBottom: '12px' }}>Report Type</label>
-                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '12px' }}>
                                     {[
-                                        { key: 'waste', label: 'Waste Issue', icon: Trash2 },
-                                        { key: 'maintenance', label: 'Maintenance / Other', icon: AlertTriangle }
+                                        { key: 'waste', label: 'Waste', icon: Trash2 },
+                                        { key: 'maintenance', label: 'Maint.', icon: AlertTriangle },
+                                        { key: 'wifi', label: 'WiFi', icon: Wifi },
+                                        { key: 'lab', label: 'Lab Eq.', icon: FlaskConical }
                                     ].map(item => (
                                         <button key={item.key} type="button" onClick={() => setForm(p => ({ ...p, type: item.key }))} style={{
-                                            padding: '16px', borderRadius: '12px', border: `2px solid ${form.type === item.key ? '#66bb6a' : '#f3f4f6'}`,
+                                            padding: '12px', borderRadius: '12px', border: `2px solid ${form.type === item.key ? '#66bb6a' : '#f3f4f6'}`,
                                             background: form.type === item.key ? '#f0fdf4' : 'white', color: form.type === item.key ? '#166534' : '#6b7280',
-                                            cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px'
+                                            cursor: 'pointer', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '4px', fontSize: '13px'
                                         }}>
-                                            <item.icon size={24} /> {item.label}
+                                            <item.icon size={20} /> {item.label}
                                         </button>
                                     ))}
                                 </div>
@@ -150,6 +163,16 @@ export default function WasteReporting() {
                                     {LOCATIONS.map(loc => <option key={loc} value={loc}>{loc}</option>)}
                                 </select>
                             </div>
+
+                            {form.type === 'lab' && (
+                                <div style={{ animation: 'fadeIn 0.3s ease' }}>
+                                    <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>Equipment *</label>
+                                    <select style={inputStyle} value={form.equipment} onChange={e => setForm(p => ({ ...p, equipment: e.target.value }))}>
+                                        <option value="">Select equipment...</option>
+                                        {EQUIPMENTS.map(eq => <option key={eq} value={eq}>{eq}</option>)}
+                                    </select>
+                                </div>
+                            )}
 
                             <div>
                                 <label style={{ display: 'block', fontSize: '14px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>Description (optional)</label>
@@ -204,11 +227,11 @@ export default function WasteReporting() {
                             {reports.map((r, i) => (
                                 <div key={i} style={{ padding: '16px', background: 'white', borderRadius: '12px', border: '1px solid #f3f4f6', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                                     <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-                                        <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: r.type === 'waste' ? '#fee2e2' : '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                                            {r.type === 'waste' ? <Trash2 color="#dc2626" /> : <AlertTriangle color="#d97706" />}
+                                        <div style={{ width: '48px', height: '48px', borderRadius: '10px', background: r.type === 'waste' ? '#fee2e2' : r.type === 'wifi' ? '#e0f2fe' : r.type === 'lab' ? '#f5f3ff' : '#fef3c7', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                                            {r.type === 'waste' ? <Trash2 color="#dc2626" /> : r.type === 'wifi' ? <Wifi color="#0284c7" /> : r.type === 'lab' ? <FlaskConical color="#7c3aed" /> : <AlertTriangle color="#d97706" />}
                                         </div>
                                         <div>
-                                            <h4 style={{ fontSize: '15px', fontWeight: 700, color: '#1f2937' }}>{r.type === 'waste' ? 'Waste Issue' : 'Maintenance / Other'}</h4>
+                                            <h4 style={{ fontSize: '15px', fontWeight: 700, color: '#1f2937' }}>{r.type === 'waste' ? 'Waste Issue' : r.type === 'wifi' ? 'WiFi Issue' : r.type === 'lab' ? 'Lab Equipment' : 'Maintenance / Other'}</h4>
                                             <p style={{ fontSize: '13px', color: '#6b7280' }}>📍 {r.location} · {new Date(r.created_at).toLocaleDateString()}</p>
                                         </div>
                                     </div>

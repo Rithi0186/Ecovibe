@@ -67,16 +67,23 @@ export default function AdminDashboard() {
     async function loadProofs() {
         setLoading(true)
         try {
-            let data = await db.getAll('challenge_completions')
+            const [rawCompletions, profiles, challenges] = await Promise.all([
+                db.getAll('challenge_completions').catch(() => []),
+                db.getAll('profiles').catch(() => []),
+                db.getAll('challenges').catch(() => [])
+            ])
+            let data = rawCompletions || []
             if (proofFilter !== 'all') data = data.filter(p => p.status === proofFilter)
             data = data.sort((a, b) => new Date(b.completed_at || b.created_at) - new Date(a.completed_at || a.created_at))
             
-            // Enrich with profiles and challenges
-            const enriched = await Promise.all(data.map(async p => ({
+            const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p]))
+            const challengeMap = Object.fromEntries((challenges || []).map(c => [c.id, c]))
+
+            const enriched = data.map(p => ({
                 ...p,
-                profiles: await db.getById('profiles', p.user_id),
-                challenges: await db.getById('challenges', p.challenge_id),
-            })))
+                profiles: profileMap[p.user_id],
+                challenges: challengeMap[p.challenge_id],
+            }))
             setAllProofs(enriched)
         } catch (err) { console.error(err) }
         finally { setLoading(false) }
@@ -107,16 +114,21 @@ export default function AdminDashboard() {
     async function loadReports() {
         setLoading(true)
         try {
-            let data = await db.getAll('waste_reports')
+            const [rawReports, profiles] = await Promise.all([
+                db.getAll('waste_reports').catch(() => []),
+                db.getAll('profiles').catch(() => [])
+            ])
+            let data = rawReports || []
             if (reportFilter !== 'all') {
                 if (reportFilter === 'pending') data = data.filter(r => r.status === 'pending')
                 else if (reportFilter === 'resolved') data = data.filter(r => r.status === 'resolved')
             }
             data = data.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
-            const enriched = await Promise.all(data.map(async r => ({
+            const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p]))
+            const enriched = data.map(r => ({
                 ...r,
-                profiles: await db.getById('profiles', r.user_id)
-            })))
+                profiles: profileMap[r.user_id]
+            }))
             setAllReports(enriched)
         } catch (err) { console.error(err) }
         finally { setLoading(false) }
@@ -148,16 +160,22 @@ export default function AdminDashboard() {
     async function loadPosts() {
         setLoading(true)
         try {
-            let data = await db.getAll('posts')
-            const sorted = data.sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+            const [rawPosts, profiles, likes, comments] = await Promise.all([
+                db.getAll('posts').catch(() => []),
+                db.getAll('profiles').catch(() => []),
+                db.getAll('post_likes').catch(() => []),
+                db.getAll('post_comments').catch(() => [])
+            ])
+            const sorted = (rawPosts || []).sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
                 .slice(0, 50)
             
-            const enriched = await Promise.all(sorted.map(async p => ({
+            const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p]))
+            const enriched = sorted.map(p => ({
                 ...p,
-                profiles: await db.getById('profiles', p.user_id),
-                post_likes: await db.query('post_likes', { post_id: p.id }),
-                post_comments: await db.query('post_comments', { post_id: p.id }),
-            })))
+                profiles: profileMap[p.user_id],
+                post_likes: (likes || []).filter(l => l.post_id === p.id),
+                post_comments: (comments || []).filter(c => c.post_id === p.id),
+            }))
             setPosts(enriched)
         } catch (err) { console.error(err) }
         finally { setLoading(false) }

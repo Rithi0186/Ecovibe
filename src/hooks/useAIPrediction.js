@@ -17,7 +17,7 @@ export function useAIPrediction(userId, providedLogs) {
     const [loading, setLoading] = useState(!providedLogs)
     const [error, setError] = useState(null)
 
-    // Fetch logs from InsForge if not provided
+    // Fetch logs from backend if not provided
     useEffect(() => {
         if (providedLogs) {
             setLogs(providedLogs)

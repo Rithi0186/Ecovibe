@@ -1,105 +1,100 @@
-# 🌿 EcoVibe 2.0 — Sustainable Campus Life
+# EcoVibe 2.0 — Campus Sustainability Platform 🌱
 
-A full-stack sustainability web app for college students to track carbon footprint, earn EcoPoints, trade pre-loved items, and build a greener campus community.
+EcoVibe 2.0 is an end-to-end full-stack campus sustainability platform empowering students and institutions to track carbon footprints, trade pre-loved items, report campus issues, participate in eco drives, and earn rewards for sustainable choices.
 
-## ✨ Features
+---
 
-- **📊 CO2 Tracking** — Log transport, food, electricity & waste with real CO2 calculations
-- **🏆 Dashboard** — Interactive charts, leaderboard, streaks & personalized eco-tips
-- **🛍️ GreenSwap** — Student exchange & waste-to-craft marketplace with image uploads
-- **📝 Social Feed** — Share sustainability wins with likes, comments & tags
-- **🎯 Challenges** — Daily/weekly eco-challenges with badge system
-- **🎁 Rewards** — Redeem EcoPoints for real campus rewards with QR codes
-- **🗺️ Campus Map** — Interactive map with pickup locations & navigation
-- **🤖 AI Tips** — Rule-based (+ optional AI) personalized sustainability suggestions
+## 🏗️ Architecture
 
-## 🚀 Quick Setup
+- **Frontend**: React 19, Vite, Tailwind CSS, Lucide Icons, Recharts, Framer Motion
+- **Backend**: Spring Boot 3.3.5, Java 17, Spring Data JPA, H2 In-Memory / File Database (PostgreSQL compatible), Spring Web REST API
+- **Direct Access**: Authentication requirements have been bypassed so all campus features (Dashboard, CO2 Tracking, GreenSwap, Waste Reporting, Eco Drives, Social Feed, Challenges, Rewards, Profile, Admin) are immediately accessible without login friction.
 
-### 1. Create Supabase Project
-1. Go to [supabase.com](https://supabase.com) and create a new project
-2. Go to **Settings → API** and copy your **Project URL** and **anon public key**
+---
 
-### 2. Run Database Schema
-1. Go to **SQL Editor** in Supabase Dashboard
-2. Copy the contents of `supabase/schema.sql` and run it
-3. This creates all tables, RLS policies, storage buckets, and seed data
+## 🚀 Getting Started
 
-### 3. Disable Email Confirmation (Important!)
-1. Go to **Authentication → Providers → Email** in Supabase Dashboard
-2. **Turn OFF** "Confirm email" toggle (since we use synthetic emails)
-3. Save changes
+### 1. Start the Spring Boot Backend
+Ensure Java 17+ is installed on your system.
 
-### 4. Configure Environment
 ```bash
-cp .env.example .env
-```
-Edit `.env` and fill in your Supabase credentials:
-```
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key
-VITE_AI_API_KEY=optional-gemini-api-key
+cd backend
+chmod +x run-backend.sh
+./run-backend.sh
 ```
 
-### 5. Install & Run
+Or using Maven directly:
+```bash
+cd backend
+mvn spring-boot:run
+```
+
+- **Backend API**: `http://localhost:8080/api`
+- **H2 Web Console**: `http://localhost:8080/h2-console`
+  - JDBC URL: `jdbc:h2:file:./data/ecovibedb`
+  - User: `sa` | Password: *(blank)*
+
+*Note: On first startup, the backend automatically seeds campus points, challenges, rewards, badges, demo profiles, and sample eco drives.*
+
+---
+
+### 2. Start the Frontend
+From the root directory:
+
 ```bash
 npm install
 npm run dev
 ```
-Open http://localhost:5173
 
-## 📁 Project Structure
+The application will be live at: **`http://localhost:5173`**
+
+---
+
+## 📡 REST API Endpoints
+
+| Category | Endpoint | Methods |
+|---|---|---|
+| **Profiles** | `/api/profiles` | `GET`, `POST`, `PUT` |
+| **CO2 Tracking** | `/api/co2-logs` | `GET`, `POST`, `DELETE` |
+| **GreenSwap Marketplace** | `/api/marketplace-listings` | `GET`, `POST`, `PUT`, `DELETE` |
+| **Swap Requests** | `/api/swap-requests` | `GET`, `POST`, `PUT`, `DELETE` |
+| **Waste & Lab Reports** | `/api/waste-reports` | `GET`, `POST`, `PUT` |
+| **Eco Drives** | `/api/eco-drives` | `GET`, `POST`, `DELETE` |
+| **Drive Participation** | `/api/drive-participations` | `GET`, `POST` |
+| **Social Feed** | `/api/posts`, `/api/post-likes`, `/api/post-comments` | `GET`, `POST`, `DELETE` |
+| **Challenges** | `/api/challenges`, `/api/challenge-completions` | `GET`, `POST`, `PUT` |
+| **Rewards & Redemptions** | `/api/rewards`, `/api/redemptions` | `GET`, `POST` |
+| **Badges** | `/api/badges`, `/api/user-badges` | `GET`, `POST` |
+| **Campus Points** | `/api/campus-points` | `GET`, `POST` |
+| **File / Photo Upload** | `/api/upload` | `POST` (multipart/form-data) |
+| **Unified Database REST** | `/api/db/{table}` | `GET`, `POST`, `PUT`, `DELETE` |
+
+---
+
+## 📂 Project Structure
+
 ```
-src/
-├── main.jsx                  # Entry point
-├── App.jsx                   # Router + providers
-├── index.css                 # Tailwind + global styles
-├── lib/
-│   ├── supabase.js           # Supabase client
-│   ├── co2Calculator.js      # CO2 emissions engine
-│   └── ecoTips.js            # AI suggestion engine
-├── contexts/
-│   └── AuthContext.jsx       # Auth state management
-├── components/
-│   ├── Layout.jsx            # App shell
-│   ├── Navbar.jsx            # Top navigation
-│   ├── Sidebar.jsx           # Side navigation
-│   ├── Modal.jsx             # Reusable modal
-│   ├── Toast.jsx             # Toast notifications
-│   ├── LoadingSkeleton.jsx   # Loading states
-│   └── ProtectedRoute.jsx    # Route guard
-└── pages/
-    ├── Landing.jsx           # Public landing page
-    ├── Login.jsx             # Student ID login
-    ├── Signup.jsx            # Registration
-    ├── Dashboard.jsx         # Main dashboard
-    ├── CO2Tracking.jsx       # CO2 logging + history
-    ├── GreenSwap.jsx         # Marketplace
-    ├── CampusMap.jsx         # Interactive map
-    ├── Feed.jsx              # Social feed
-    ├── Challenges.jsx        # Eco-challenges
-    ├── Rewards.jsx           # Rewards + redemption
-    └── Profile.jsx           # User profile
+EcoVibe2.0/
+├── backend/                        # Spring Boot 3 + Java 17 Backend
+│   ├── pom.xml                     # Maven dependencies & plugins
+│   ├── run-backend.sh              # One-click startup script
+│   ├── schema.sql                  # Database schema reference
+│   └── src/main/
+│       ├── java/com/ecovibe/
+│       │   ├── config/             # CORS and WebMvc static resource config
+│       │   ├── controller/         # REST Controllers & Generic DB handler
+│       │   ├── model/              # JPA Entities (snake_case JSON mapped)
+│       │   ├── repository/         # Spring Data JPA Repositories
+│       │   └── init/               # DataInitializer with auto-seed logic
+│       └── resources/
+│           └── application.properties # H2 / PostgreSQL configuration
+├── src/                            # React 19 Frontend
+│   ├── components/                 # UI Components (Navbar, Sidebar, Modal, Layout, etc.)
+│   ├── contexts/                   # AuthContext (frictionless mode, active profile)
+│   ├── hooks/                      # Custom hooks (AI predictions, stats)
+│   ├── lib/                        # API client, db layer, carbon calculator
+│   └── pages/                      # Dashboard, GreenSwap, CO2Tracking, Feed, Admin, etc.
+├── .env                            # Environment configuration (VITE_API_URL)
+└── package.json                    # Frontend dependencies
 ```
 
-## 🔐 Authentication
-Login uses **Student ID** (not email). Internally, the app generates a synthetic email `{studentId}@ecovibe.local` for Supabase auth, keeping the UI clean.
-
-## 🗄️ Database Tables
-`profiles` · `co2_logs` · `marketplace_listings` · `swap_requests` · `campus_points` · `posts` · `post_likes` · `post_comments` · `challenges` · `challenge_completions` · `rewards` · `redemptions` · `badges` · `user_badges`
-
-All tables have Row Level Security (RLS) enabled.
-
-## 🛠️ Tech Stack
-- **Frontend**: React 18, Vite, Tailwind CSS v4
-- **Backend**: Supabase (Postgres + Auth + Storage)
-- **Charts**: Recharts
-- **Icons**: Lucide React
-- **QR Codes**: qrcode.react
-- **Animations**: Framer Motion (available), CSS transitions
-
-## 📦 Deployment
-```bash
-npm run build  # Creates dist/ folder
-```
-Deploy `dist/` to Vercel, Netlify, or any static host.
-# EcoVibe-

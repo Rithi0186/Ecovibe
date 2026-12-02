@@ -22,7 +22,7 @@ public class ChallengeCompletion {
     private String userId;
 
     @JsonProperty("proof_url")
-    @Column(name = "proof_url")
+    @Column(name = "proof_url", columnDefinition = "TEXT")
     private String proofUrl;
 
     private String status = "pending"; // pending, approved, rejected

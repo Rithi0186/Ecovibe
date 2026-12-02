@@ -100,7 +100,7 @@ export default function Dashboard() {
                 ...r,
                 act_type: 'report',
                 title: 'Submitted Report',
-                subtitle: r.category || 'General',
+                subtitle: r.type || r.category || 'General',
                 points: r.points_awarded || 0,
                 Icon: AlertTriangle
             }))

@@ -269,6 +269,19 @@ public class GenericDbController {
                     if (updates.containsKey("status")) w.setStatus((String) updates.get("status"));
                     return wasteReportRepository.save(w);
                 }).orElseThrow();
+            case "eco_drives":
+                return ecoDriveRepository.findById(id).map(d -> {
+                    if (updates.containsKey("status")) d.setStatus((String) updates.get("status"));
+                    if (updates.containsKey("title")) d.setTitle((String) updates.get("title"));
+                    if (updates.containsKey("description")) d.setDescription((String) updates.get("description"));
+                    if (updates.containsKey("code")) d.setCode((String) updates.get("code"));
+                    return ecoDriveRepository.save(d);
+                }).orElseThrow();
+            case "redemptions":
+                return redemptionRepository.findById(id).map(r -> {
+                    if (updates.containsKey("status")) r.setStatus((String) updates.get("status"));
+                    return redemptionRepository.save(r);
+                }).orElseThrow();
             default:
                 throw new IllegalArgumentException("Update not supported for table: " + table);
         }
@@ -301,6 +314,25 @@ public class GenericDbController {
                 return ResponseEntity.ok().build();
             case "eco_drives":
                 ecoDriveRepository.deleteById(id);
+                return ResponseEntity.ok().build();
+            case "waste_reports":
+                wasteReportRepository.deleteById(id);
+                return ResponseEntity.ok().build();
+            case "challenges":
+                challengeRepository.deleteById(id);
+                return ResponseEntity.ok().build();
+            case "challenge_completions":
+                completionRepository.deleteById(id);
+                return ResponseEntity.ok().build();
+            case "rewards":
+                rewardRepository.deleteById(id);
+                return ResponseEntity.ok().build();
+            case "redemptions":
+                redemptionRepository.deleteById(id);
+                return ResponseEntity.ok().build();
+            case "drive_participation":
+            case "drive_participations":
+                participationRepository.deleteById(id);
                 return ResponseEntity.ok().build();
             default:
                 return ResponseEntity.ok().build();

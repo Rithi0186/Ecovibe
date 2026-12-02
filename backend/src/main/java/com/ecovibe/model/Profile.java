@@ -40,7 +40,7 @@ public class Profile {
     private String role = "student";
 
     @JsonProperty("avatar_url")
-    @Column(name = "avatar_url")
+    @Column(name = "avatar_url", columnDefinition = "TEXT")
     private String avatarUrl;
 
     @JsonProperty("created_at")

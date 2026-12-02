@@ -132,7 +132,7 @@ export default function EcoDrives() {
                             <div style={{ padding: '24px', flex: 1 }}>
                                 <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: '16px' }}>
                                     <div style={{ padding: '8px 12px', borderRadius: '100px', background: '#f0fdf4', color: '#166534', fontSize: '11px', fontWeight: 700, textTransform: 'uppercase' }}>
-                                        {drive.type}
+                                        {drive.type || drive.category || 'Eco Drive'}
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', gap: '4px', color: '#f59e0b', fontSize: '12px', fontWeight: 700 }}>
                                         <Zap size={14} fill="#f59e0b" /> {drive.points} pts
@@ -163,13 +163,17 @@ export default function EcoDrives() {
                                         Scan QR at drive to participate
                                     </div>
                                 )}
-                                <button disabled={joined} style={{ 
-                                    padding: '8px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: 700, 
-                                    border: 'none', background: joined ? 'transparent' : 'white', 
-                                    color: joined ? '#166534' : '#6d28d9', cursor: joined ? 'default' : 'pointer',
-                                    display: 'flex', alignItems: 'center', gap: '6px'
-                                }}>
-                                    View Hub <ArrowRight size={14} />
+                                <button
+                                    disabled={joined}
+                                    onClick={() => !joined && setShowScanner(true)}
+                                    style={{ 
+                                        padding: '8px 16px', borderRadius: '8px', fontSize: '13px', fontWeight: 700, 
+                                        border: 'none', background: joined ? 'transparent' : 'white', 
+                                        color: joined ? '#166534' : '#6d28d9', cursor: joined ? 'default' : 'pointer',
+                                        display: 'flex', alignItems: 'center', gap: '6px'
+                                    }}
+                                >
+                                    {joined ? 'Checked In' : 'Join Drive'} <ArrowRight size={14} />
                                 </button>
                             </div>
                         </div>

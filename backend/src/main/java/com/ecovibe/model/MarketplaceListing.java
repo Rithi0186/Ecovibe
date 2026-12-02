@@ -1,8 +1,10 @@
 package com.ecovibe.model;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.UUID;
 
 @Entity
@@ -20,6 +22,10 @@ public class MarketplaceListing {
     @Column(name = "student_id")
     private String studentId;
 
+    @JsonProperty("seller_roll_no")
+    @Column(name = "seller_roll_no")
+    private String sellerRollNo;
+
     private String type; // exchange, craft
 
     private String title;
@@ -29,6 +35,9 @@ public class MarketplaceListing {
 
     private String category;
     private String subcategory;
+
+    @JsonProperty("condition")
+    @Column(name = "item_condition")
     private String condition;
 
     @JsonProperty("price_type")
@@ -66,6 +75,9 @@ public class MarketplaceListing {
     public String getStudentId() { return studentId; }
     public void setStudentId(String studentId) { this.studentId = studentId; }
 
+    public String getSellerRollNo() { return sellerRollNo; }
+    public void setSellerRollNo(String sellerRollNo) { this.sellerRollNo = sellerRollNo; }
+
     public String getType() { return type; }
     public void setType(String type) { this.type = type; }
 
@@ -94,7 +106,19 @@ public class MarketplaceListing {
     public void setPickupPointId(String pickupPointId) { this.pickupPointId = pickupPointId; }
 
     public String getImages() { return images; }
-    public void setImages(String images) { this.images = images; }
+    public void setImages(Object rawImages) {
+        if (rawImages == null) {
+            this.images = null;
+        } else if (rawImages instanceof Collection<?> col) {
+            try {
+                this.images = new ObjectMapper().writeValueAsString(col);
+            } catch (Exception e) {
+                this.images = String.valueOf(col);
+            }
+        } else {
+            this.images = String.valueOf(rawImages);
+        }
+    }
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }

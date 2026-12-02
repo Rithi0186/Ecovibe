@@ -22,6 +22,10 @@ public class DriveParticipation {
 
     private String status = "registered"; // registered, attended
 
+    @JsonProperty("joined_at")
+    @Column(name = "joined_at")
+    private String joinedAt;
+
     @JsonProperty("created_at")
     @Column(name = "created_at")
     private String createdAt;
@@ -29,6 +33,7 @@ public class DriveParticipation {
     public DriveParticipation() {
         if (this.id == null) this.id = UUID.randomUUID().toString();
         if (this.createdAt == null) this.createdAt = Instant.now().toString();
+        if (this.joinedAt == null) this.joinedAt = this.createdAt;
     }
 
     public String getId() { return id; }
@@ -42,6 +47,9 @@ public class DriveParticipation {
 
     public String getStatus() { return status; }
     public void setStatus(String status) { this.status = status; }
+
+    public String getJoinedAt() { return joinedAt; }
+    public void setJoinedAt(String joinedAt) { this.joinedAt = joinedAt; }
 
     public String getCreatedAt() { return createdAt; }
     public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }

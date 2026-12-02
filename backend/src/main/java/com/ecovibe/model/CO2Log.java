@@ -1,8 +1,10 @@
 package com.ecovibe.model;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.Map;
 import java.util.UUID;
 
 @Entity
@@ -17,6 +19,10 @@ public class CO2Log {
     private String userId;
 
     private String category;
+
+    @JsonProperty("sub_category")
+    @Column(name = "sub_category")
+    private String subCategory;
 
     @JsonProperty("transport_mode")
     @Column(name = "transport_mode")
@@ -37,6 +43,9 @@ public class CO2Log {
     @JsonProperty("waste_action")
     @Column(name = "waste_action")
     private String wasteAction;
+
+    @Column(columnDefinition = "TEXT")
+    private String metadata;
 
     @JsonProperty("co2_kg")
     @Column(name = "co2_kg")
@@ -64,6 +73,14 @@ public class CO2Log {
     public String getCategory() { return category; }
     public void setCategory(String category) { this.category = category; }
 
+    public String getSubCategory() { return subCategory; }
+    public void setSubCategory(String subCategory) {
+        this.subCategory = subCategory;
+        if ("transport".equals(this.category) && this.transportMode == null) {
+            this.transportMode = subCategory;
+        }
+    }
+
     public String getTransportMode() { return transportMode; }
     public void setTransportMode(String transportMode) { this.transportMode = transportMode; }
 
@@ -81,6 +98,32 @@ public class CO2Log {
 
     public String getWasteAction() { return wasteAction; }
     public void setWasteAction(String wasteAction) { this.wasteAction = wasteAction; }
+
+    public String getMetadata() { return metadata; }
+    public void setMetadata(Object rawMeta) {
+        if (rawMeta == null) {
+            this.metadata = null;
+            return;
+        }
+        if (rawMeta instanceof Map<?, ?> map) {
+            if (map.get("transportMode") != null && this.transportMode == null) {
+                this.transportMode = String.valueOf(map.get("transportMode"));
+            }
+            if (map.get("km") instanceof Number n && this.km == null) {
+                this.km = n.doubleValue();
+            }
+            if (map.get("electricityHours") instanceof Number n && this.electricityHours == null) {
+                this.electricityHours = n.doubleValue();
+            }
+            try {
+                this.metadata = new ObjectMapper().writeValueAsString(map);
+            } catch (Exception e) {
+                this.metadata = String.valueOf(map);
+            }
+        } else {
+            this.metadata = String.valueOf(rawMeta);
+        }
+    }
 
     public Double getCo2Kg() { return co2Kg; }
     public void setCo2Kg(Double co2Kg) { this.co2Kg = co2Kg; }

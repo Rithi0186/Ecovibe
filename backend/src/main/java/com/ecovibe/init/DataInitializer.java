@@ -133,9 +133,9 @@ public class DataInitializer implements CommandLineRunner {
     private void seedEcoDrives() {
         if (ecoDriveRepository.count() == 0) {
             ecoDriveRepository.saveAll(List.of(
-                new EcoDrive("Campus Mega Clean-Up Drive", "Join hands to clean up the campus grounds and segregated plastic waste.", "2026-12-05", "Campus Central Ground", "Green Club", "Cleanup", 50, "upcoming"),
-                new EcoDrive("Tree Plantation Campaign", "Plant 100 native saplings along the campus boundary corridor.", "2026-12-12", "Sports Complex Perimeter", "Eco Council", "Plantation", 75, "upcoming"),
-                new EcoDrive("E-Waste Recycling Drop-off", "Safely dispose of old electronics, cables, batteries, and chargers.", "2026-12-18", "Tech Block Foyer", "Dept of CS & IT", "Recycling", 40, "upcoming")
+                new EcoDrive("Campus Mega Clean-Up Drive", "Join hands to clean up the campus grounds and segregated plastic waste.", "2026-12-05", "Campus Central Ground", "Green Club", "Cleanup", 50, "upcoming", "CLEANUP26"),
+                new EcoDrive("Tree Plantation Campaign", "Plant 100 native saplings along the campus boundary corridor.", "2026-12-12", "Sports Complex Perimeter", "Eco Council", "Plantation", 75, "upcoming", "PLANT100"),
+                new EcoDrive("E-Waste Recycling Drop-off", "Safely dispose of old electronics, cables, batteries, and chargers.", "2026-12-18", "Tech Block Foyer", "Dept of CS & IT", "Recycling", 40, "upcoming", "EWASTE26")
             ));
         }
     }

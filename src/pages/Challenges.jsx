@@ -98,31 +98,35 @@ export default function Challenges() {
 
             let met = false
             switch (badge.requirement) {
-                case 'first_log':
+                case 'first_log': {
                     const logCount = await db.count('co2_logs', { user_id: user.id })
                     met = logCount >= 1
                     break
+                }
                 case '10_challenges':
                     met = approvedCompletions.length >= 10
                     break
-                case 'first_swap':
+                case 'first_swap': {
                     const swapCount = await db.count('swap_requests', { buyer_id: user.id, status: 'accepted' })
                     met = swapCount >= 1
                     break
-                case '5_posts':
+                }
+                case '5_posts': {
                     const postCount = await db.count('posts', { user_id: user.id })
                     met = postCount >= 5
                     break
+                }
                 case '500_points':
                     met = (profile?.eco_points || 0) >= 500
                     break
                 case '7_streak':
                     met = (profile?.streak || 0) >= 7
                     break
-                case 'tree_reward':
+                case 'tree_reward': {
                     const redemptionCount = await db.count('redemptions', { user_id: user.id })
                     met = redemptionCount >= 1
                     break
+                }
             }
 
             if (met) {

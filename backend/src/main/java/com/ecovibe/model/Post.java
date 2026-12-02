@@ -3,7 +3,9 @@ package com.ecovibe.model;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Entity
 @Table(name = "posts")
@@ -24,7 +26,7 @@ public class Post {
     private String content;
 
     @JsonProperty("image_url")
-    @Column(name = "image_url")
+    @Column(name = "image_url", columnDefinition = "TEXT")
     private String imageUrl;
 
     @Column(columnDefinition = "TEXT")
@@ -59,7 +61,15 @@ public class Post {
     public void setImageUrl(String imageUrl) { this.imageUrl = imageUrl; }
 
     public String getTags() { return tags; }
-    public void setTags(String tags) { this.tags = tags; }
+    public void setTags(Object rawTags) {
+        if (rawTags == null) {
+            this.tags = null;
+        } else if (rawTags instanceof Collection<?> col) {
+            this.tags = col.stream().map(String::valueOf).collect(Collectors.joining(", "));
+        } else {
+            this.tags = String.valueOf(rawTags);
+        }
+    }
 
     public Integer getPointsAwarded() { return pointsAwarded; }
     public void setPointsAwarded(Integer pointsAwarded) { this.pointsAwarded = pointsAwarded; }

@@ -18,14 +18,13 @@ const card = {
 }
 
 export default function Challenges() {
-    const { user, profile, updateProfile } = useAuth()
+    const { user, profile } = useAuth()
     const toast = useToast()
     const [challenges, setChallenges] = useState([])
     const [completions, setCompletions] = useState([])
     const [badges, setBadges] = useState([])
     const [userBadges, setUserBadges] = useState([])
     const [loading, setLoading] = useState(true)
-    const [completing, setCompleting] = useState(null)
 
     // Proof upload modal state
     const [proofModal, setProofModal] = useState(null) // holds the challenge object
@@ -139,7 +138,7 @@ export default function Challenges() {
                         badges: allBadges.find(b => b.id === ub.badge_id) 
                     }))
                     setUserBadges(updatedUbs)
-                } catch (e) {
+                } catch {
                     // Ignore if already exists
                 }
             }

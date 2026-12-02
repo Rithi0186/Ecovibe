@@ -15,7 +15,7 @@ const card = {
 export default function Profile() {
     const { user, profile, updateProfile } = useAuth()
     const [stats, setStats] = useState({ totalLogs: 0, lifetimeCO2: 0, totalPosts: 0, badgeCount: 0 })
-    const [loading, setLoading] = useState(true)
+    const [, setLoading] = useState(true)
     const [isEditing, setIsEditing] = useState(false)
     const [editForm, setEditForm] = useState({ name: '', department: '', year: '' })
     const [saving, setSaving] = useState(false)

@@ -30,7 +30,7 @@ export default function Login() {
                 toast.success('Welcome to EcoVibe! 🌿')
                 navigate('/dashboard')
             }
-        } catch (err) {
+        } catch {
             navigate('/dashboard')
         } finally {
             setLoading(false)

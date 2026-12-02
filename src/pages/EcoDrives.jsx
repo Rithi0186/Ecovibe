@@ -21,7 +21,7 @@ export default function EcoDrives() {
     const toast = useToast()
     const [drives, setDrives] = useState([])
     const [myParticipation, setMyParticipation] = useState([])
-    const [loading, setLoading] = useState(true)
+    const [, setLoading] = useState(true)
     const [showScanner, setShowScanner] = useState(false)
     const [scanning, setScanning] = useState(false)
     const [scannedDrive, setScannedDrive] = useState(null)
@@ -99,7 +99,7 @@ export default function EcoDrives() {
             setShowScanner(false)
             setScannedDrive(null)
             await loadData()
-        } catch (err) {
+        } catch {
             toast.error('Failed to join drive')
         }
     }

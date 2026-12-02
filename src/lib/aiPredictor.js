@@ -17,7 +17,7 @@ export function predictNextDayCO2(features) {
     }
 
     const { avg_daily_co2_7d, avg_daily_co2_30d, dow_averages, trend_direction,
-        co2_volatility, dailyValues, streak_eco_days } = features
+        streak_eco_days } = features
 
     // ── Base prediction: weighted blend of short-term + long-term ──
     const shortWeight = Math.min(features.totalDays / 7, 1) * 0.6
@@ -56,7 +56,7 @@ export function predictNextDayCO2(features) {
     const trendForecast = generateForecast(base, dow_averages, overallDowMean, trend_direction)
 
     // ── Personalized tips ──
-    const personalizedTips = generateTips(features, predictedCO2)
+    const personalizedTips = generateTips(features)
 
     return { predictedCO2, confidence, trendForecast, personalizedTips }
 }
@@ -113,7 +113,7 @@ function generateForecast(base, dowAverages, overallDowMean, trend) {
 /**
  * Generate personalized tips based on features and predicted CO₂.
  */
-function generateTips(features, predictedCO2) {
+function generateTips(features) {
     const tips = []
 
     // Transport tip

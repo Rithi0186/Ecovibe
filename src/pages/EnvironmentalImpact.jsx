@@ -20,7 +20,7 @@ export default function EnvironmentalImpact() {
         user: { co2: 0, water: 0, trees: 0, count: 0 },
         community: { co2: 0, water: 0, trees: 0, count: 0 }
     })
-    const [loading, setLoading] = useState(true)
+    const [, setLoading] = useState(true)
 
     useEffect(() => {
         loadImpact()

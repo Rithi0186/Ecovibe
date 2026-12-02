@@ -3,6 +3,7 @@ import { db } from '../lib/db'
 
 const AuthContext = createContext({})
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext)
 
 const STORAGE_KEY_USER = 'ecovibe_active_user'
@@ -48,7 +49,7 @@ export function AuthProvider({ children }) {
         }
     })
 
-    const [loading, setLoading] = useState(false)
+    const [loading] = useState(false)
     const [isAdminAuth, setIsAdminAuth] = useState(true)
 
     // Save to localStorage whenever user or profile updates
@@ -199,8 +200,8 @@ export function AuthProvider({ children }) {
                 // Keep local
             }
         },
-        isAdmin: true, // Always allow admin view during no-auth mode
-        isAdminAuth: true,
+        isAdmin: isAdminAuth, // Always allow admin view during no-auth mode
+        isAdminAuth,
         setAdminAuth,
         adminLogout,
     }

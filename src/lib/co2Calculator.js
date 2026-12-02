@@ -60,7 +60,6 @@ export const ECO_POINTS = {
  */
 export function calculateCO2(entry) {
     let totalCO2 = 0
-    let totalPoints = 0
     const breakdown = {}
 
     // Transport
@@ -68,7 +67,6 @@ export function calculateCO2(entry) {
         const co2 = (CO2_COEFFICIENTS.transport[entry.transportMode] || 0) * entry.km
         const pts = ECO_POINTS.transport[entry.transportMode] || 0
         totalCO2 += co2
-        totalPoints += pts
         breakdown.transport = { co2, points: pts, mode: entry.transportMode, km: entry.km }
     }
 
@@ -77,7 +75,6 @@ export function calculateCO2(entry) {
         const co2 = (CO2_COEFFICIENTS.food[entry.foodType] || 0) * entry.meals
         const pts = ECO_POINTS.food[entry.foodType] || 0
         totalCO2 += co2
-        totalPoints += pts * entry.meals
         breakdown.food = { co2, points: pts * entry.meals, type: entry.foodType, meals: entry.meals }
     }
 
@@ -91,7 +88,6 @@ export function calculateCO2(entry) {
         const ptsKey = entry.electricityHours < 2 ? 'low' : entry.electricityHours <= 5 ? 'medium' : 'high'
         const pts = ECO_POINTS.electricity[ptsKey]
         totalCO2 += co2
-        totalPoints += pts
         breakdown.electricity = { co2, points: pts, hours: entry.electricityHours }
     }
 
@@ -100,7 +96,6 @@ export function calculateCO2(entry) {
         const co2 = CO2_COEFFICIENTS.waste[entry.wasteAction] || 0
         const pts = ECO_POINTS.waste[entry.wasteAction] || 0
         totalCO2 += co2
-        totalPoints += pts
         breakdown.waste = { co2, points: pts, action: entry.wasteAction }
     }
 

@@ -20,7 +20,7 @@ export default function AdminLogin() {
             await signIn({ studentId: 'admin' })
             toast.success('Admin access granted 🔐')
             navigate('/admin/dashboard')
-        } catch (err) {
+        } catch {
             navigate('/admin/dashboard')
         } finally {
             setLoading(false)

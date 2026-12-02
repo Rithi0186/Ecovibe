@@ -3,7 +3,7 @@ import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/Toast'
 import { db } from '../lib/db'
 import { calculateCO2 } from '../lib/co2Calculator'
-import { analyzeLifestyle, COMMUTE_OPTIONS, DIET_OPTIONS } from '../lib/carbonEstimator'
+import { COMMUTE_OPTIONS, DIET_OPTIONS } from '../lib/carbonEstimator'
 import {
     Footprints, Utensils, Zap, Trash2, Plus, History,
     CheckCircle, Loader2, ChevronDown, Lightbulb, Calendar,
@@ -52,7 +52,7 @@ const optionBtn = (isActive) => ({
 })
 
 export default function CO2Tracking() {
-    const { user, profile, updateProfile } = useAuth()
+    const { user } = useAuth()
     const toast = useToast()
     const [activeTab, setActiveTab] = useState('log')
     const [category, setCategory] = useState('transport')

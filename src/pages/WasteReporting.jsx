@@ -28,7 +28,7 @@ const btnGreen = {
 }
 
 export default function WasteReporting() {
-    const { user, profile } = useAuth()
+    const { user } = useAuth()
     const toast = useToast()
     const [tab, setTab] = useState('report')
     const [reports, setReports] = useState([])
@@ -103,7 +103,7 @@ export default function WasteReporting() {
             setForm({ type: 'waste', location: '', equipment: '', description: '', photo: null })
             setPhotoPreview(null)
             await loadReports()
-        } catch (err) {
+        } catch {
             toast.error('Failed to submit report')
         } finally {
             setLoading(false)

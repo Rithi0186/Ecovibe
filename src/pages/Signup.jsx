@@ -51,7 +51,7 @@ export default function Signup() {
             })
             toast.success('Welcome to EcoVibe! Profile activated 🌱')
             navigate('/dashboard')
-        } catch (err) {
+        } catch {
             toast.success('Entered EcoVibe! 🌿')
             navigate('/dashboard')
         } finally {

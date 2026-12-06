@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/Toast'
-import { Leaf, UserPlus, Loader2, Eye, EyeOff, TreePine, Recycle, Award, ChevronRight } from 'lucide-react'
+import { UserPlus, Loader2, Eye, EyeOff, TreePine, Recycle, Award, ChevronRight } from 'lucide-react'
 
 const DEPARTMENTS = [
     'Computer Science', 'Electronics', 'Mechanical', 'Civil',
@@ -16,6 +16,7 @@ export default function Signup() {
         year: '1', password: '', confirmPassword: ''
     })
     const [showPass, setShowPass] = useState(false)
+    const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
     const { signUp } = useAuth()
     const toast = useToast()
@@ -27,6 +28,7 @@ export default function Signup() {
 
     async function handleSubmit(e) {
         e.preventDefault()
+        setError('')
         if (!form.studentId.trim() || !form.email.trim() || !form.name.trim() || !form.department || !form.password) {
             toast.warning('Please fill in all required fields')
             return
@@ -43,17 +45,19 @@ export default function Signup() {
         setLoading(true)
         try {
             await signUp({
-                studentId: form.studentId.trim() || 'ECO2026',
-                email: form.email.trim() || 'student@ecovibe.campus',
-                name: form.name.trim() || 'Eco Student',
-                department: form.department || 'Computer Science',
+                studentId: form.studentId.trim(),
+                email: form.email.trim(),
+                name: form.name.trim(),
+                department: form.department,
                 year: form.year || '1',
+                password: form.password
             })
-            toast.success('Welcome to EcoVibe! Profile activated 🌱')
-            navigate('/dashboard')
-        } catch {
-            toast.success('Entered EcoVibe! 🌿')
-            navigate('/dashboard')
+            toast.success('Account created! Welcome to EcoVibe')
+            navigate('/dashboard', { replace: true })
+        } catch (err) {
+            const msg = err?.message || 'Could not create account'
+            setError(msg)
+            toast.error(msg)
         } finally {
             setLoading(false)
         }
@@ -95,14 +99,11 @@ export default function Signup() {
 
                 <div style={{ position: 'relative', zIndex: 1 }}>
                     <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '12px', textDecoration: 'none', marginBottom: '60px' }}>
-                        <div style={{
-                            width: '44px', height: '44px',
-                            background: 'rgba(255,255,255,0.15)', borderRadius: '14px',
-                            display: 'flex', alignItems: 'center', justifyContent: 'center',
-                            backdropFilter: 'blur(10px)'
-                        }}>
-                            <Leaf size={24} color="white" />
-                        </div>
+                        <img
+                            src="/favicon.svg"
+                            alt="EcoVibe"
+                            style={{ width: '44px', height: '44px', borderRadius: '14px', display: 'block' }}
+                        />
                         <span style={{ fontSize: '24px', fontWeight: 800, color: 'white', fontFamily: 'Poppins, sans-serif' }}>EcoVibe</span>
                     </Link>
 
@@ -148,14 +149,14 @@ export default function Signup() {
                     {/* Mobile logo */}
                     <div style={{ textAlign: 'center', marginBottom: '28px' }}>
                         <Link to="/" style={{ display: 'inline-flex', alignItems: 'center', gap: '10px', textDecoration: 'none', marginBottom: '24px' }}>
-                            <div style={{
-                                width: '48px', height: '48px',
-                                background: 'linear-gradient(135deg, #66bb6a, #2e7d32)',
-                                borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                boxShadow: '0 8px 24px rgba(76,175,80,0.3)'
-                            }}>
-                                <Leaf size={26} color="white" />
-                            </div>
+                            <img
+                                src="/favicon.svg"
+                                alt="EcoVibe"
+                                style={{
+                                    width: '48px', height: '48px', borderRadius: '16px',
+                                    display: 'block', boxShadow: '0 8px 24px rgba(76,175,80,0.3)'
+                                }}
+                            />
                         </Link>
                         <h1 style={{
                             fontSize: '28px', fontWeight: 700, fontFamily: 'Poppins, sans-serif',
@@ -173,6 +174,15 @@ export default function Signup() {
                         borderRadius: '20px', padding: '40px 36px',
                         boxShadow: '0 8px 40px rgba(0,0,0,0.06)'
                     }}>
+                        {error && (
+                            <div style={{
+                                marginBottom: '18px', padding: '12px 14px', borderRadius: '12px',
+                                background: '#fef2f2', border: '1px solid #fecaca',
+                                color: '#b91c1c', fontSize: '13px', fontWeight: 500
+                            }}>
+                                {error}
+                            </div>
+                        )}
                         <form onSubmit={handleSubmit}>
                             {/* Roll Number */}
                             <div style={{ marginBottom: '18px' }}>

@@ -6,7 +6,7 @@
  * operational even before the Spring Boot process is started.
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080/api'
+const API_BASE = import.meta.env.VITE_API_URL || '/api'
 
 // Initial seed data for fallback mode
 const INITIAL_FALLBACK_STORE = {
@@ -54,9 +54,11 @@ const INITIAL_FALLBACK_STORE = {
     rewards: [
         { id: 'r1', title: 'Canteen 10% Off', description: '10% discount on your next canteen meal', points_cost: 100, vendor: 'Campus Canteen', icon: 'utensils', active: true },
         { id: 'r2', title: 'Free Coffee', description: 'One free coffee at the campus café', points_cost: 50, vendor: 'Campus Café', icon: 'coffee', active: true },
-        { id: 'r3', title: 'Stationery Coupon', description: '₹50 off on stationery purchases', points_cost: 150, vendor: 'Campus Store', icon: 'pen-tool', active: true },
-        { id: 'r4', title: 'Event Pass', description: 'Free entry to the next cultural event', points_cost: 200, vendor: 'Student Council', icon: 'ticket', active: true },
-        { id: 'r5', title: 'Plant a Tree', description: 'Tree planted in your name on campus', points_cost: 300, vendor: 'Green Club', icon: 'tree-pine', active: true }
+        { id: 'r3', title: 'Cafeteria Snack Combo', description: 'Free beverage + snack combo at the main cafeteria', points_cost: 75, vendor: 'Campus Cafeteria', icon: 'utensils', active: true },
+        { id: 'r4', title: 'Eco Stationery Kit', description: 'Recycled notebook + bamboo pen set from the campus store', points_cost: 120, vendor: 'Campus Stationery', icon: 'pen-tool', active: true },
+        { id: 'r5', title: 'Stationery Coupon', description: '₹50 off on stationery purchases', points_cost: 150, vendor: 'Campus Store', icon: 'pen-tool', active: true },
+        { id: 'r6', title: 'Event Pass', description: 'Free entry to the next cultural event', points_cost: 200, vendor: 'Student Council', icon: 'ticket', active: true },
+        { id: 'r7', title: 'Plant a Tree', description: 'Tree planted in your name on campus', points_cost: 300, vendor: 'Green Club', icon: 'tree-pine', active: true }
     ],
     badges: [
         { id: 'b1', name: 'First Steps', description: 'Logged your first CO2 entry', icon: 'footprints', requirement: 'first_log' },
@@ -267,15 +269,15 @@ export const db = {
         return (results || []).length
     },
 
-    /** Upload a file (multipart to Spring Boot or local base64 fallback) */
+    /** Upload a file (multipart to Spring Boot with compressed Data URL offline fallback) */
     async upload(bucket, path, file) {
         if (!file) return { url: null, path }
 
         try {
             const formData = new FormData()
             formData.append('file', file)
-            formData.append('path', path)
-            formData.append('bucket', bucket)
+            formData.append('path', path || file.name)
+            formData.append('bucket', bucket || 'uploads')
 
             const res = await fetch(`${API_BASE}/upload`, {
                 method: 'POST',
@@ -283,16 +285,47 @@ export const db = {
             })
             if (res.ok) {
                 const data = await res.json()
-                return { data, url: data.url || data.publicUrl }
+                const resolvedUrl = data.url || data.publicUrl
+                return { data, url: resolvedUrl, publicUrl: resolvedUrl }
             }
-        } catch {
-            // Fallback: Read as Data URL
+            console.warn('Upload endpoint returned status:', res.status)
+        } catch (err) {
+            console.warn('Upload endpoint unreachable, using compressed local fallback:', err?.message)
         }
 
         return new Promise((resolve) => {
             const reader = new FileReader()
             reader.onloadend = () => {
-                resolve({ data: { url: reader.result }, url: reader.result, publicUrl: reader.result })
+                const rawResult = reader.result
+                if (!file.type?.startsWith('image/') || typeof rawResult !== 'string') {
+                    resolve({ data: { url: rawResult }, url: rawResult, publicUrl: rawResult })
+                    return
+                }
+                const img = new window.Image()
+                img.onload = () => {
+                    const maxDim = 900
+                    let { width, height } = img
+                    if (width > maxDim || height > maxDim) {
+                        const scale = Math.min(maxDim / width, maxDim / height)
+                        width = Math.round(width * scale)
+                        height = Math.round(height * scale)
+                    }
+                    const canvas = document.createElement('canvas')
+                    canvas.width = width
+                    canvas.height = height
+                    const ctx = canvas.getContext('2d')
+                    if (!ctx) {
+                        resolve({ data: { url: rawResult }, url: rawResult, publicUrl: rawResult })
+                        return
+                    }
+                    ctx.drawImage(img, 0, 0, width, height)
+                    const compressed = canvas.toDataURL('image/jpeg', 0.78)
+                    resolve({ data: { url: compressed }, url: compressed, publicUrl: compressed })
+                }
+                img.onerror = () => {
+                    resolve({ data: { url: rawResult }, url: rawResult, publicUrl: rawResult })
+                }
+                img.src = rawResult
             }
             reader.onerror = () => {
                 resolve({ data: { url: null }, url: null })
@@ -304,7 +337,7 @@ export const db = {
     /** Get public URL for an uploaded file */
     getPublicUrl(bucket, path) {
         if (!path) return ''
-        if (path.startsWith('http') || path.startsWith('data:')) return path
-        return `${API_BASE}/uploads/${path}`
+        if (path.startsWith('http') || path.startsWith('data:') || path.startsWith('/')) return path
+        return `/uploads/${path}`
     }
 }

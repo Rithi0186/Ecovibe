@@ -24,7 +24,7 @@ public class WasteReport {
     private String description;
 
     @JsonProperty("photo_url")
-    @Column(name = "photo_url", columnDefinition = "TEXT")
+    @Column(name = "photo_url", columnDefinition = "LONGTEXT")
     private String photoUrl;
 
     private String status = "pending"; // pending, resolved, investigation

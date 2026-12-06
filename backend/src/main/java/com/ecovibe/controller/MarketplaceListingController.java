@@ -51,11 +51,43 @@ public class MarketplaceListingController {
     @PutMapping("/{id}")
     public ResponseEntity<MarketplaceListing> updateListing(@PathVariable String id, @RequestBody Map<String, Object> updates) {
         return listingRepository.findById(id).map(l -> {
-            if (updates.containsKey("status")) l.setStatus((String) updates.get("status"));
-            if (updates.containsKey("title")) l.setTitle((String) updates.get("title"));
-            if (updates.containsKey("description")) l.setDescription((String) updates.get("description"));
+            applyUpdates(l, updates);
             return ResponseEntity.ok(listingRepository.save(l));
         }).orElse(ResponseEntity.notFound().build());
+    }
+
+    public static void applyUpdates(MarketplaceListing l, Map<String, Object> updates) {
+        if (updates.containsKey("status")) l.setStatus((String) updates.get("status"));
+        if (updates.containsKey("type")) l.setType((String) updates.get("type"));
+        if (updates.containsKey("title")) l.setTitle((String) updates.get("title"));
+        if (updates.containsKey("description")) l.setDescription((String) updates.get("description"));
+        if (updates.containsKey("category")) l.setCategory((String) updates.get("category"));
+        if (updates.containsKey("subcategory")) l.setSubcategory((String) updates.get("subcategory"));
+        if (updates.containsKey("condition")) l.setCondition((String) updates.get("condition"));
+        if (updates.containsKey("price_type") || updates.containsKey("priceType")) {
+            Object val = updates.containsKey("price_type") ? updates.get("price_type") : updates.get("priceType");
+            l.setPriceType(val != null ? String.valueOf(val) : null);
+        }
+        if (updates.containsKey("price_amount") || updates.containsKey("priceAmount")) {
+            Object val = updates.containsKey("price_amount") ? updates.get("price_amount") : updates.get("priceAmount");
+            if (val instanceof Number n) l.setPriceAmount(n.doubleValue());
+            else if (val != null) l.setPriceAmount(Double.parseDouble(String.valueOf(val)));
+        }
+        if (updates.containsKey("seller_roll_no") || updates.containsKey("sellerRollNo")) {
+            Object val = updates.containsKey("seller_roll_no") ? updates.get("seller_roll_no") : updates.get("sellerRollNo");
+            l.setSellerRollNo(val != null ? String.valueOf(val) : null);
+        }
+        if (updates.containsKey("seller_phone") || updates.containsKey("sellerPhone")) {
+            Object val = updates.containsKey("seller_phone") ? updates.get("seller_phone") : updates.get("sellerPhone");
+            l.setSellerPhone(val != null ? String.valueOf(val) : null);
+        }
+        if (updates.containsKey("pickup_point") || updates.containsKey("pickupPoint")) {
+            Object val = updates.containsKey("pickup_point") ? updates.get("pickup_point") : updates.get("pickupPoint");
+            l.setPickupPoint(val != null ? String.valueOf(val) : null);
+        }
+        if (updates.containsKey("images")) {
+            l.setImages(updates.get("images"));
+        }
     }
 
     @DeleteMapping("/{id}")

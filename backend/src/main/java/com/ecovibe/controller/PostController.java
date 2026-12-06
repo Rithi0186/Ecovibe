@@ -3,8 +3,10 @@ package com.ecovibe.controller;
 import com.ecovibe.model.Post;
 import com.ecovibe.model.PostComment;
 import com.ecovibe.model.PostLike;
+import com.ecovibe.model.PostPollVote;
 import com.ecovibe.repository.PostCommentRepository;
 import com.ecovibe.repository.PostLikeRepository;
+import com.ecovibe.repository.PostPollVoteRepository;
 import com.ecovibe.repository.PostRepository;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,13 +22,16 @@ public class PostController {
     private final PostRepository postRepository;
     private final PostLikeRepository postLikeRepository;
     private final PostCommentRepository postCommentRepository;
+    private final PostPollVoteRepository postPollVoteRepository;
 
     public PostController(PostRepository postRepository,
                           PostLikeRepository postLikeRepository,
-                          PostCommentRepository postCommentRepository) {
+                          PostCommentRepository postCommentRepository,
+                          PostPollVoteRepository postPollVoteRepository) {
         this.postRepository = postRepository;
         this.postLikeRepository = postLikeRepository;
         this.postCommentRepository = postCommentRepository;
+        this.postPollVoteRepository = postPollVoteRepository;
     }
 
     // --- Posts ---
@@ -54,6 +59,7 @@ public class PostController {
         if (postRepository.existsById(id)) {
             postLikeRepository.deleteByPostId(id);
             postCommentRepository.deleteByPostId(id);
+            postPollVoteRepository.deleteByPostId(id);
             postRepository.deleteById(id);
             return ResponseEntity.ok().build();
         }
@@ -106,5 +112,23 @@ public class PostController {
         }
         return ResponseEntity.notFound().build();
     }
-}
 
+    // --- Post Poll Votes ---
+    @GetMapping("/post-poll-votes")
+    public List<PostPollVote> getPollVotes(@RequestParam(required = false) String post_id) {
+        if (post_id != null && !post_id.isBlank()) {
+            return postPollVoteRepository.findByPostId(post_id);
+        }
+        return postPollVoteRepository.findAll();
+    }
+
+    @PostMapping("/post-poll-votes")
+    public PostPollVote castPollVote(@RequestBody PostPollVote vote) {
+        return postPollVoteRepository.findByPostIdAndUserId(vote.getPostId(), vote.getUserId())
+                .map(existing -> {
+                    existing.setOptionIndex(vote.getOptionIndex());
+                    return postPollVoteRepository.save(existing);
+                })
+                .orElseGet(() -> postPollVoteRepository.save(vote));
+    }
+}

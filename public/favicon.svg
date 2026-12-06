@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ecovibe-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#10b981"/>
+      <stop offset="100%" stop-color="#065f46"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#ecovibe-bg)"/>
+  <path d="M18 22h13v5H23.5v4.5H30v4.8h-6.5V41H31v5H18V22Z" fill="#ffffff"/>
+  <path d="M33.5 22h5.7l4.3 15.8L47.8 22h5.7L46.4 46h-5.8L33.5 22Z" fill="#a7f3d0"/>
+</svg>

@@ -22,6 +22,7 @@ public class GenericDbController {
     private final PostRepository postRepository;
     private final PostLikeRepository postLikeRepository;
     private final PostCommentRepository postCommentRepository;
+    private final PostPollVoteRepository postPollVoteRepository;
     private final ChallengeRepository challengeRepository;
     private final ChallengeCompletionRepository completionRepository;
     private final RewardRepository rewardRepository;
@@ -42,6 +43,7 @@ public class GenericDbController {
             PostRepository postRepository,
             PostLikeRepository postLikeRepository,
             PostCommentRepository postCommentRepository,
+            PostPollVoteRepository postPollVoteRepository,
             ChallengeRepository challengeRepository,
             ChallengeCompletionRepository completionRepository,
             RewardRepository rewardRepository,
@@ -60,6 +62,7 @@ public class GenericDbController {
         this.postRepository = postRepository;
         this.postLikeRepository = postLikeRepository;
         this.postCommentRepository = postCommentRepository;
+        this.postPollVoteRepository = postPollVoteRepository;
         this.challengeRepository = challengeRepository;
         this.completionRepository = completionRepository;
         this.rewardRepository = rewardRepository;
@@ -114,6 +117,9 @@ public class GenericDbController {
             case "post_comments":
                 if (params.containsKey("post_id")) return postCommentRepository.findByPostId(params.get("post_id"));
                 return postCommentRepository.findAll();
+            case "post_poll_votes":
+                if (params.containsKey("post_id")) return postPollVoteRepository.findByPostId(params.get("post_id"));
+                return postPollVoteRepository.findAll();
             case "challenges":
                 if (params.containsKey("active")) return challengeRepository.findByActive(Boolean.parseBoolean(params.get("active")));
                 return challengeRepository.findAll();
@@ -201,6 +207,14 @@ public class GenericDbController {
                         .orElseGet(() -> postLikeRepository.save(like));
             case "post_comments":
                 return postCommentRepository.save(objectMapper.convertValue(data, PostComment.class));
+            case "post_poll_votes":
+                PostPollVote vote = objectMapper.convertValue(data, PostPollVote.class);
+                return postPollVoteRepository.findByPostIdAndUserId(vote.getPostId(), vote.getUserId())
+                        .map(existing -> {
+                            existing.setOptionIndex(vote.getOptionIndex());
+                            return postPollVoteRepository.save(existing);
+                        })
+                        .orElseGet(() -> postPollVoteRepository.save(vote));
             case "challenges":
                 return challengeRepository.save(objectMapper.convertValue(data, Challenge.class));
             case "challenge_completions":
@@ -251,7 +265,7 @@ public class GenericDbController {
                 }).orElseThrow();
             case "marketplace_listings":
                 return listingRepository.findById(id).map(l -> {
-                    if (updates.containsKey("status")) l.setStatus((String) updates.get("status"));
+                    MarketplaceListingController.applyUpdates(l, updates);
                     return listingRepository.save(l);
                 }).orElseThrow();
             case "swap_requests":
@@ -295,6 +309,7 @@ public class GenericDbController {
             case "posts":
                 postLikeRepository.deleteByPostId(id);
                 postCommentRepository.deleteByPostId(id);
+                postPollVoteRepository.deleteByPostId(id);
                 postRepository.deleteById(id);
                 return ResponseEntity.ok().build();
             case "post_likes":
@@ -302,6 +317,9 @@ public class GenericDbController {
                 return ResponseEntity.ok().build();
             case "post_comments":
                 postCommentRepository.deleteById(id);
+                return ResponseEntity.ok().build();
+            case "post_poll_votes":
+                postPollVoteRepository.deleteById(id);
                 return ResponseEntity.ok().build();
             case "co2_logs":
                 co2LogRepository.deleteById(id);

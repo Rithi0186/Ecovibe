@@ -1,6 +1,6 @@
 import { useAuth } from '../contexts/AuthContext'
 import { useNavigate } from 'react-router-dom'
-import { Leaf, LogOut, Award } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 
 export default function Navbar() {
     const { profile, signOut } = useAuth()
@@ -9,72 +9,87 @@ export default function Navbar() {
     async function handleSignOut() {
         try {
             await signOut()
-            navigate('/dashboard')
+            navigate('/login', { replace: true })
         } catch (err) {
             console.error(err)
         }
     }
 
     return (
-        <nav style={{
-            position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50, height: '64px',
-            background: 'rgba(255,255,255,0.9)', backdropFilter: 'blur(12px)',
-            borderBottom: '1px solid rgba(200,230,201,0.4)',
-            boxShadow: '0 2px 20px rgba(0,0,0,0.05)',
+        <nav className="eco-navbar" style={{
+            position: 'fixed', top: 0, left: 0, right: 0, zIndex: 50, height: '66px',
+            background: 'rgba(255,255,255,0.95)', backdropFilter: 'blur(16px)',
+            borderBottom: '1px solid #e7eee9',
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '0 24px'
+            padding: '0 24px', gap: '8px'
         }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <div style={{
-                    width: '36px', height: '36px',
-                    background: 'linear-gradient(135deg, #66bb6a, #2e7d32)',
-                    borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    boxShadow: '0 4px 12px rgba(76,175,80,0.3)'
-                }}>
-                    <Leaf size={20} color="white" />
-                </div>
+            <div
+                onClick={() => navigate('/dashboard')}
+                style={{ display: 'flex', alignItems: 'center', gap: '10px', cursor: 'pointer', flexShrink: 0 }}
+            >
+                <img
+                    src="/favicon.svg"
+                    alt="EcoVibe"
+                    style={{ width: '34px', height: '34px', borderRadius: '10px', display: 'block' }}
+                />
                 <span style={{
-                    fontSize: '20px', fontWeight: 800, fontFamily: 'Poppins, sans-serif',
-                    background: 'linear-gradient(to right, #388e3c, #2e7d32)',
-                    WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent'
+                    fontSize: '19px', fontWeight: 700, fontFamily: 'Poppins, sans-serif',
+                    color: '#0f172a', letterSpacing: '-0.02em'
                 }}>EcoVibe</span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexShrink: 0 }}>
                 {profile && (
                     <>
-                        <div style={{
-                            display: 'flex', alignItems: 'center', gap: '6px',
-                            background: '#e8f5e9', padding: '6px 14px',
-                            borderRadius: '100px', fontSize: '13px', fontWeight: 600, color: '#2e7d32'
-                        }}>
-                            <Award size={14} />
+                        <button
+                            type="button"
+                            onClick={() => navigate('/rewards')}
+                            style={{
+                                background: '#ecfdf5', padding: '6px 12px',
+                                borderRadius: '999px', fontSize: '12.5px', fontWeight: 600, color: '#065f46',
+                                border: '1px solid #bbf7d0', cursor: 'pointer', fontFamily: 'Poppins, sans-serif',
+                                whiteSpace: 'nowrap'
+                            }}
+                        >
                             {profile.eco_points || 0} pts
-                        </div>
-                        <div style={{
-                            display: 'flex', alignItems: 'center', gap: '10px'
-                        }}>
+                        </button>
+                        <div
+                            onClick={() => navigate('/profile')}
+                            className="nav-profile-chip"
+                            style={{
+                                display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer',
+                                padding: '4px 10px 4px 4px', borderRadius: '999px',
+                                border: '1px solid #e7eee9', background: '#f8faf9'
+                            }}
+                        >
                             <div style={{
-                                width: '32px', height: '32px', borderRadius: '50%',
-                                background: 'linear-gradient(135deg, #66bb6a, #2e7d32)',
+                                width: '30px', height: '30px', borderRadius: '50%',
+                                background: '#065f46',
                                 display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                color: 'white', fontWeight: 700, fontSize: '13px'
+                                color: 'white', fontWeight: 600, fontSize: '13px', fontFamily: 'Poppins, sans-serif'
                             }}>
                                 {profile.name?.charAt(0)?.toUpperCase()}
                             </div>
-                            <span style={{ fontSize: '14px', fontWeight: 600, color: '#374151' }}>
+                            <span className="mobile-hide" style={{ fontSize: '13px', fontWeight: 600, color: '#0f172a', maxWidth: '120px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                                 {profile.name}
                             </span>
                         </div>
                         <button onClick={handleSignOut} style={{
-                            background: 'none', border: 'none', cursor: 'pointer',
-                            color: '#9ca3af', display: 'flex', alignItems: 'center', padding: '6px'
-                        }} title="Sign out">
-                            <LogOut size={18} />
+                            background: '#f8faf9', border: '1px solid #e7eee9', cursor: 'pointer',
+                            color: '#64748b', display: 'flex', alignItems: 'center', padding: '8px',
+                            borderRadius: '999px'
+                        }} title="Sign Out">
+                            <LogOut size={15} />
                         </button>
                     </>
                 )}
             </div>
+            <style>{`
+                @media (max-width: 640px) {
+                    .eco-navbar { padding: 0 14px !important; }
+                    .nav-profile-chip { padding: 3px !important; }
+                }
+            `}</style>
         </nav>
     )
 }

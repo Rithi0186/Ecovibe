@@ -6,172 +6,155 @@ const AuthContext = createContext({})
 // eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext)
 
+const API_BASE = import.meta.env.VITE_API_URL || '/api'
 const STORAGE_KEY_USER = 'ecovibe_active_user'
 const STORAGE_KEY_PROFILE = 'ecovibe_active_profile'
+const STORAGE_KEY_TOKEN = 'ecovibe_auth_token'
+const STORAGE_KEY_ADMIN = 'ecovibe_admin_auth'
 
-const DEFAULT_USER = {
-    id: 'student-eco-001',
-    email: 'student@ecovibe.campus',
-    name: 'Eco Student',
-}
-
-const DEFAULT_PROFILE = {
-    id: 'student-eco-001',
-    student_id: 'ECO2026',
-    name: 'Eco Student',
-    contact_email: 'student@ecovibe.campus',
-    department: 'Environmental Science',
-    year: 3,
-    eco_points: 120,
-    streak: 5,
-    role: 'student',
-    avatar_url: null,
-    created_at: new Date().toISOString()
+function readStoredSession() {
+    try {
+        const token = localStorage.getItem(STORAGE_KEY_TOKEN)
+        const savedUser = localStorage.getItem(STORAGE_KEY_USER)
+        const savedProfile = localStorage.getItem(STORAGE_KEY_PROFILE)
+        const savedAdmin = localStorage.getItem(STORAGE_KEY_ADMIN) === 'true'
+        if (!token || !savedUser) {
+            return { user: null, profile: null, token: null, isAdminAuth: false }
+        }
+        return {
+            user: JSON.parse(savedUser),
+            profile: savedProfile ? JSON.parse(savedProfile) : null,
+            token,
+            isAdminAuth: savedAdmin
+        }
+    } catch {
+        return { user: null, profile: null, token: null, isAdminAuth: false }
+    }
 }
 
 export function AuthProvider({ children }) {
-    // Initialise with stored or default user/profile so authentication is never a blocker
-    const [user, setUser] = useState(() => {
-        try {
-            const saved = localStorage.getItem(STORAGE_KEY_USER)
-            return saved ? JSON.parse(saved) : DEFAULT_USER
-        } catch {
-            return DEFAULT_USER
+    const initial = readStoredSession()
+    const [user, setUser] = useState(initial.user)
+    const [profile, setProfile] = useState(initial.profile)
+    const [token, setToken] = useState(initial.token)
+    const [isAdminAuth, setIsAdminAuth] = useState(initial.isAdminAuth)
+    const [loading, setLoading] = useState(false)
+
+    function persistSession(nextUser, nextProfile, nextToken, nextAdmin) {
+        setUser(nextUser)
+        setProfile(nextProfile)
+        setToken(nextToken)
+        setIsAdminAuth(Boolean(nextAdmin))
+
+        if (nextToken && nextUser) {
+            localStorage.setItem(STORAGE_KEY_TOKEN, nextToken)
+            localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(nextUser))
+            if (nextProfile) {
+                localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(nextProfile))
+            }
+            localStorage.setItem(STORAGE_KEY_ADMIN, nextAdmin ? 'true' : 'false')
+        } else {
+            localStorage.removeItem(STORAGE_KEY_TOKEN)
+            localStorage.removeItem(STORAGE_KEY_USER)
+            localStorage.removeItem(STORAGE_KEY_PROFILE)
+            localStorage.removeItem(STORAGE_KEY_ADMIN)
         }
-    })
+    }
 
-    const [profile, setProfile] = useState(() => {
-        try {
-            const saved = localStorage.getItem(STORAGE_KEY_PROFILE)
-            return saved ? JSON.parse(saved) : DEFAULT_PROFILE
-        } catch {
-            return DEFAULT_PROFILE
-        }
-    })
-
-    const [loading] = useState(false)
-    const [isAdminAuth, setIsAdminAuth] = useState(true)
-
-    // Save to localStorage whenever user or profile updates
-    useEffect(() => {
-        if (user) {
-            localStorage.setItem(STORAGE_KEY_USER, JSON.stringify(user))
-        }
-    }, [user])
-
-    useEffect(() => {
-        if (profile) {
-            localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(profile))
-        }
-    }, [profile])
-
-    // Load profile from database/backend if available
     useEffect(() => {
         let isMounted = true
         async function syncProfile() {
-            if (!user?.id) return
+            if (!user?.id || !token) return
             try {
-                const remoteProfile = await db.getById('profiles', user.id)
-                if (remoteProfile && isMounted) {
-                    setProfile(prev => ({ ...prev, ...remoteProfile }))
+                const res = await fetch(`${API_BASE}/auth/me?user_id=${encodeURIComponent(user.id)}`)
+                if (res.status === 404 || res.status === 401) {
+                    if (isMounted) persistSession(null, null, null, false)
+                    return
+                }
+                if (res.ok) {
+                    const remoteProfile = await res.json()
+                    if (remoteProfile && isMounted) {
+                        setProfile(remoteProfile)
+                        localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(remoteProfile))
+                    }
                 }
             } catch {
-                // If backend is not available yet, local state remains active seamlessly
+                // Backend temporarily unreachable; retain cached authenticated session
             }
         }
         syncProfile()
         return () => { isMounted = false }
-    }, [user?.id])
+    }, [user?.id, token])
 
-    async function signUp({ studentId, email, name, department, year }) {
-        const cleanStudentId = (studentId || 'ECO2026').trim()
-        const loginEmail = email ? email.trim().toLowerCase() : `${cleanStudentId.toLowerCase()}@ecovibe.campus`
-        const newUserId = `student-${cleanStudentId.toLowerCase().replace(/[^a-z0-9]/g, '')}`
-
-        const newUser = {
-            id: newUserId,
-            email: loginEmail,
-            name: name || 'Eco Student'
-        }
-
-        const newProfile = {
-            id: newUserId,
-            student_id: cleanStudentId,
-            contact_email: loginEmail,
-            name: name || 'Eco Student',
-            department: department || 'Environmental Science',
-            year: Number(year) || 1,
-            eco_points: 10,
-            streak: 1,
-            role: 'student',
-            created_at: new Date().toISOString()
-        }
-
-        setUser(newUser)
-        setProfile(newProfile)
-
+    async function signUp({ studentId, email, name, department, year, password }) {
+        setLoading(true)
         try {
-            await db.insert('profiles', newProfile)
-        } catch (err) {
-            console.warn('Could not persist profile to backend:', err?.message)
+            const res = await fetch(`${API_BASE}/auth/signup`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    student_id: studentId,
+                    email,
+                    name,
+                    department,
+                    year: Number(year) || 1,
+                    password
+                })
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+                throw new Error(data.error || 'Could not create account')
+            }
+            persistSession(data.user, data.profile, data.token, false)
+            return data
+        } finally {
+            setLoading(false)
         }
-
-        return { user: newUser, profile: newProfile }
     }
 
-    async function signIn({ studentId }) {
-        const cleanId = (studentId || 'ECO2026').trim()
-        const resolvedUserId = cleanId === 'admin' ? 'admin-001' : `student-${cleanId.toLowerCase().replace(/[^a-z0-9]/g, '')}`
-
-        const resolvedUser = {
-            id: resolvedUserId,
-            email: `${cleanId.toLowerCase()}@ecovibe.campus`,
-            name: cleanId === 'admin' ? 'Campus Admin' : (profile?.name || cleanId)
+    async function signIn({ identifier, studentId, password, mode = 'student' }) {
+        setLoading(true)
+        try {
+            const resolvedIdentifier = (identifier ?? studentId ?? '').trim()
+            const res = await fetch(`${API_BASE}/auth/login`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    identifier: resolvedIdentifier,
+                    password,
+                    mode
+                })
+            })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) {
+                throw new Error(data.error || 'Invalid credentials')
+            }
+            const adminFlag = mode === 'admin' || data.profile?.role === 'admin'
+            persistSession(data.user, data.profile, data.token, adminFlag)
+            return data
+        } finally {
+            setLoading(false)
         }
-
-        const resolvedProfile = cleanId === 'admin' ? {
-            id: 'admin-001',
-            student_id: 'ADMIN',
-            contact_email: 'admin@ecovibe.campus',
-            name: 'Campus Admin',
-            department: 'Sustainability Office',
-            year: 4,
-            eco_points: 500,
-            streak: 10,
-            role: 'admin',
-            created_at: new Date().toISOString()
-        } : {
-            ...profile,
-            id: resolvedUserId,
-            student_id: cleanId,
-        }
-
-        setUser(resolvedUser)
-        setProfile(resolvedProfile)
-        if (cleanId === 'admin') setIsAdminAuth(true)
-
-        return { user: resolvedUser, profile: resolvedProfile }
     }
 
     async function signOut() {
-        // In no-auth mode, reset to standard demo student profile
-        setUser(DEFAULT_USER)
-        setProfile(DEFAULT_PROFILE)
-        setIsAdminAuth(true)
+        persistSession(null, null, null, false)
     }
 
     function setAdminAuth(val) {
-        setIsAdminAuth(val)
+        setIsAdminAuth(Boolean(val))
+        localStorage.setItem(STORAGE_KEY_ADMIN, val ? 'true' : 'false')
     }
 
     function adminLogout() {
-        setIsAdminAuth(false)
+        persistSession(null, null, null, false)
     }
 
     async function updateProfile(updates) {
         if (!user) return
         const updated = { ...profile, ...updates }
         setProfile(updated)
+        localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(updated))
 
         try {
             await db.update('profiles', user.id, updates)
@@ -185,6 +168,7 @@ export function AuthProvider({ children }) {
     const value = {
         user,
         profile,
+        token,
         loading,
         connectionError: false,
         signUp,
@@ -192,15 +176,18 @@ export function AuthProvider({ children }) {
         signOut,
         updateProfile,
         fetchProfile: async () => {
-            if (!user) return
+            if (!user?.id) return
             try {
                 const data = await db.getById('profiles', user.id)
-                if (data) setProfile(data)
+                if (data) {
+                    setProfile(data)
+                    localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(data))
+                }
             } catch {
                 // Keep local
             }
         },
-        isAdmin: isAdminAuth, // Always allow admin view during no-auth mode
+        isAdmin: isAdminAuth,
         isAdminAuth,
         setAdminAuth,
         adminLogout,

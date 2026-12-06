@@ -9,7 +9,6 @@ import Login from './pages/Login'
 import Signup from './pages/Signup'
 import AdminDashboard from './pages/AdminDashboard'
 import Dashboard from './pages/Dashboard'
-import CO2Tracking from './pages/CO2Tracking'
 import GreenSwap from './pages/GreenSwap'
 import Feed from './pages/Feed'
 import Challenges from './pages/Challenges'
@@ -45,7 +44,7 @@ export default function App() {
               }
             >
               <Route path="/dashboard" element={<Dashboard />} />
-              <Route path="/tracking" element={<CO2Tracking />} />
+              <Route path="/tracking" element={<Navigate to="/dashboard" replace />} />
               <Route path="/greenswap" element={<GreenSwap />} />
               <Route path="/complaints" element={<WasteReporting />} />
               <Route path="/eco-drives" element={<EcoDrives />} />

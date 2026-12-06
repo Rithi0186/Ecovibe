@@ -2,9 +2,12 @@ package com.ecovibe.init;
 
 import com.ecovibe.model.*;
 import com.ecovibe.repository.*;
+import com.ecovibe.util.PasswordUtil;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Component
@@ -45,7 +48,6 @@ public class DataInitializer implements CommandLineRunner {
         seedRewards();
         seedBadges();
         seedEcoDrives();
-        seedListings();
         seedPosts();
     }
 
@@ -61,6 +63,7 @@ public class DataInitializer implements CommandLineRunner {
             student.setEcoPoints(120);
             student.setStreak(5);
             student.setRole("student");
+            student.setPasswordHash(PasswordUtil.hash("123456"));
 
             Profile admin = new Profile();
             admin.setId("admin-001");
@@ -72,8 +75,22 @@ public class DataInitializer implements CommandLineRunner {
             admin.setEcoPoints(500);
             admin.setStreak(10);
             admin.setRole("admin");
+            admin.setPasswordHash(PasswordUtil.hash("123456"));
 
             profileRepository.saveAll(List.of(student, admin));
+        } else {
+            profileRepository.findById("student-eco-001").ifPresent(p -> {
+                if (p.getPasswordHash() == null || p.getPasswordHash().isBlank()) {
+                    p.setPasswordHash(PasswordUtil.hash("123456"));
+                    profileRepository.save(p);
+                }
+            });
+            profileRepository.findById("admin-001").ifPresent(p -> {
+                if (p.getPasswordHash() == null || p.getPasswordHash().isBlank()) {
+                    p.setPasswordHash(PasswordUtil.hash("123456"));
+                    profileRepository.save(p);
+                }
+            });
         }
     }
 
@@ -105,14 +122,24 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedRewards() {
-        if (rewardRepository.count() == 0) {
-            rewardRepository.saveAll(List.of(
-                new Reward("Canteen 10% Off", "10% discount on your next canteen meal", 100, "Campus Canteen", "utensils", true),
-                new Reward("Free Coffee", "One free coffee at the campus café", 50, "Campus Café", "coffee", true),
-                new Reward("Stationery Coupon", "₹50 off on stationery purchases", 150, "Campus Store", "pen-tool", true),
-                new Reward("Event Pass", "Free entry to the next campus cultural event", 200, "Student Council", "ticket", true),
-                new Reward("Plant a Tree", "We plant a tree in your name on campus", 300, "Green Club", "tree-pine", true)
-            ));
+        List<Reward> defaults = List.of(
+            new Reward("Canteen 10% Off", "10% discount on your next canteen meal", 100, "Campus Canteen", "utensils", true),
+            new Reward("Free Coffee", "One free coffee at the campus café", 50, "Campus Café", "coffee", true),
+            new Reward("Cafeteria Snack Combo", "Free beverage + snack combo at the main cafeteria", 75, "Campus Cafeteria", "utensils", true),
+            new Reward("Eco Stationery Kit", "Recycled notebook + bamboo pen set from the campus store", 120, "Campus Stationery", "pen-tool", true),
+            new Reward("Stationery Coupon", "₹50 off on stationery purchases", 150, "Campus Store", "pen-tool", true),
+            new Reward("Event Pass", "Free entry to the next campus cultural event", 200, "Student Council", "ticket", true),
+            new Reward("Plant a Tree", "We plant a tree in your name on campus", 300, "Green Club", "tree-pine", true)
+        );
+        List<Reward> existing = rewardRepository.findAll();
+        java.util.Set<String> existingTitles = existing.stream()
+                .map(Reward::getTitle)
+                .collect(java.util.stream.Collectors.toSet());
+        List<Reward> toAdd = defaults.stream()
+                .filter(r -> !existingTitles.contains(r.getTitle()))
+                .toList();
+        if (!toAdd.isEmpty()) {
+            rewardRepository.saveAll(toAdd);
         }
     }
 
@@ -173,22 +200,101 @@ public class DataInitializer implements CommandLineRunner {
     }
 
     private void seedPosts() {
-        if (postRepository.count() == 0) {
+        List<Post> existing = postRepository.findAll();
+        if (existing.isEmpty()) {
             Post p1 = new Post();
             p1.setUserId("student-eco-001");
             p1.setStudentId("ECO2026");
-            p1.setContent("Biked to college today instead of taking the auto! Saved 1.8kg CO2 and earned EcoPoints 🚲🌿");
+            p1.setPostType("story");
+            p1.setLocation("Campus Quad");
+            p1.setContent("Cycled to campus with three hostel friends today instead of taking autos! Let's make Bike Fridays a weekly habit.");
             p1.setTags("🚲 Cycling, 🌍 Climate Action");
             p1.setPointsAwarded(5);
 
             Post p2 = new Post();
             p2.setUserId("student-eco-001");
             p2.setStudentId("ECO2026");
-            p2.setContent("Planted a new jade plant in the hostel balcony today! Every little green corner matters 🌱");
-            p2.setTags("🌱 Tree Planting, ⚡ Energy Saving");
+            p2.setPostType("tip");
+            p2.setLocation("Hostel Block");
+            p2.setContent("Pro tip: Keep a steel bottle and cloth tote in your backpack — makes skipping single-use cups at the canteen effortless!");
+            p2.setTags("♻️ Zero Plastic, 📦 Reuse");
             p2.setPointsAwarded(5);
 
             postRepository.saveAll(List.of(p1, p2));
+            existing = postRepository.findAll();
+        }
+
+        long pollCount = existing.stream()
+                .filter(p -> "poll".equals(p.getPostType()) && p.getPollQuestion() != null)
+                .count();
+        if (pollCount < 3) {
+            if (pollCount == 0) {
+                Post poll1 = new Post();
+                poll1.setUserId("admin-001");
+                poll1.setStudentId("ADMIN");
+                poll1.setPostType("poll");
+                poll1.setLocation("Main Canteen");
+                poll1.setPollQuestion("Which campus sustainability initiative should we prioritize this month?");
+                poll1.setPollOptions(List.of(
+                        "Refillable steel bottle stations near lecture halls",
+                        "Weekend E-Waste & Textbook Swap Drive",
+                        "Compost bins at all hostel & canteen exits",
+                        "Car-free Friday mornings across campus"
+                ));
+                poll1.setPollEndsAt(Instant.now().plus(10, ChronoUnit.DAYS).toString());
+                poll1.setContent("Vote below to help shape this month's student sustainability calendar.");
+                poll1.setTags("Climate Action, Recycling");
+                poll1.setPointsAwarded(5);
+                postRepository.save(poll1);
+            }
+
+            Post poll2 = new Post();
+            poll2.setUserId("admin-001");
+            poll2.setStudentId("ADMIN");
+            poll2.setPostType("poll");
+            poll2.setLocation("Main Canteen");
+            poll2.setPollQuestion("How should the Main Canteen cut single-use takeaway packaging?");
+            poll2.setPollOptions(List.of(
+                    "Refundable steel tiffin deposit system",
+                    "Flat discount when bringing your own box",
+                    "Switch all parcels to compostable bagasse"
+            ));
+            poll2.setPollEndsAt(Instant.now().plus(7, ChronoUnit.DAYS).toString());
+            poll2.setContent("Canteen committee will review the top-voted option for next semester.");
+            poll2.setTags("Reuse, Climate Action");
+            poll2.setPointsAwarded(5);
+
+            Post poll3 = new Post();
+            poll3.setUserId("student-eco-001");
+            poll3.setStudentId("ECO2026");
+            poll3.setPostType("poll");
+            poll3.setLocation("Campus Quad");
+            poll3.setPollQuestion("Where should the next water refill & bottle station be installed?");
+            poll3.setPollOptions(List.of(
+                    "Outside Main Library",
+                    "Hostel Courtyard",
+                    "Science & Engineering Block",
+                    "Sports Complex Entrance"
+            ));
+            poll3.setPollEndsAt(Instant.now().plus(14, ChronoUnit.DAYS).toString());
+            poll3.setContent("Help pick the highest foot-traffic spot on campus.");
+            poll3.setTags("Water Saving, Reuse");
+            poll3.setPointsAwarded(5);
+
+            postRepository.saveAll(List.of(poll2, poll3));
+        }
+
+        boolean hasProposal = existing.stream().anyMatch(p -> "proposal".equals(p.getPostType()));
+        if (!hasProposal) {
+            Post proposal = new Post();
+            proposal.setUserId("student-eco-001");
+            proposal.setStudentId("ECO2026");
+            proposal.setPostType("proposal");
+            proposal.setLocation("Hostel Block");
+            proposal.setContent("Proposal: Install a self-service bicycle air pump and basic repair stand near the hostel gate so more students can cycle to lectures.");
+            proposal.setTags("Cycling, Energy Saving");
+            proposal.setPointsAwarded(5);
+            postRepository.save(proposal);
         }
     }
 }

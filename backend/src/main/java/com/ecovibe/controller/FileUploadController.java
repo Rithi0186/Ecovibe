@@ -18,7 +18,7 @@ import java.util.UUID;
 @CrossOrigin(origins = "*")
 public class FileUploadController {
 
-    private final Path uploadDir = Paths.get("uploads");
+    private final Path uploadDir = Paths.get("uploads").toAbsolutePath().normalize();
 
     public FileUploadController() {
         try {
@@ -35,13 +35,14 @@ public class FileUploadController {
         }
 
         try {
+            Files.createDirectories(uploadDir);
             String originalName = file.getOriginalFilename() != null ? file.getOriginalFilename() : "file";
             String cleanName = originalName.replaceAll("[^a-zA-Z0-9._-]", "_");
             String filename = UUID.randomUUID() + "-" + cleanName;
             Path targetLocation = uploadDir.resolve(filename);
             Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
 
-            String publicUrl = "http://localhost:8080/uploads/" + filename;
+            String publicUrl = "/uploads/" + filename;
 
             Map<String, String> response = new HashMap<>();
             response.put("url", publicUrl);

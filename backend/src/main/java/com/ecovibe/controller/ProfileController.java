@@ -56,5 +56,19 @@ public class ProfileController {
             return ResponseEntity.ok(profileRepository.save(p));
         }).orElse(ResponseEntity.notFound().build());
     }
+
+    @PostMapping("/reset-leaderboard")
+    public ResponseEntity<Map<String, Object>> resetLeaderboard() {
+        List<Profile> profiles = profileRepository.findAll();
+        for (Profile p : profiles) {
+            p.setEcoPoints(0);
+            p.setStreak(0);
+        }
+        profileRepository.saveAll(profiles);
+        return ResponseEntity.ok(Map.of(
+                "resetCount", profiles.size(),
+                "message", "Campus Leaderboard points reset to 0"
+        ));
+    }
 }
 

@@ -26,6 +26,14 @@ public class MarketplaceListing {
     @Column(name = "seller_roll_no")
     private String sellerRollNo;
 
+    @JsonProperty("seller_phone")
+    @Column(name = "seller_phone")
+    private String sellerPhone;
+
+    @JsonProperty("pickup_point")
+    @Column(name = "pickup_point")
+    private String pickupPoint;
+
     private String type; // exchange, craft
 
     private String title;
@@ -52,7 +60,7 @@ public class MarketplaceListing {
     @Column(name = "pickup_point_id")
     private String pickupPointId;
 
-    @Column(columnDefinition = "TEXT")
+    @Column(columnDefinition = "LONGTEXT")
     private String images; // JSON or comma-separated URLs
 
     private String status = "active"; // active, sold, removed
@@ -77,6 +85,12 @@ public class MarketplaceListing {
 
     public String getSellerRollNo() { return sellerRollNo; }
     public void setSellerRollNo(String sellerRollNo) { this.sellerRollNo = sellerRollNo; }
+
+    public String getSellerPhone() { return sellerPhone; }
+    public void setSellerPhone(String sellerPhone) { this.sellerPhone = sellerPhone; }
+
+    public String getPickupPoint() { return pickupPoint; }
+    public void setPickupPoint(String pickupPoint) { this.pickupPoint = pickupPoint; }
 
     public String getType() { return type; }
     public void setType(String type) { this.type = type; }

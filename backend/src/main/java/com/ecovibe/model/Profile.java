@@ -47,6 +47,10 @@ public class Profile {
     @Column(name = "created_at")
     private String createdAt;
 
+    @JsonProperty(value = "password_hash", access = JsonProperty.Access.WRITE_ONLY)
+    @Column(name = "password_hash")
+    private String passwordHash;
+
     public Profile() {
         if (this.id == null) this.id = UUID.randomUUID().toString();
         if (this.createdAt == null) this.createdAt = Instant.now().toString();
@@ -88,5 +92,8 @@ public class Profile {
 
     public String getCreatedAt() { return createdAt; }
     public void setCreatedAt(String createdAt) { this.createdAt = createdAt; }
+
+    public String getPasswordHash() { return passwordHash; }
+    public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
 }
 

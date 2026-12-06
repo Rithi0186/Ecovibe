@@ -6,15 +6,16 @@ import { StatSkeleton } from '../components/LoadingSkeleton'
 import Modal from '../components/Modal'
 import {
     Trophy, Flame, Award, CheckCircle, Star, Lock, Loader2,
-    Calendar, Zap, Target, Upload, Clock, Camera, X, Image,
-    Footprints, Salad, Recycle, BatteryLow, Bike, Leaf, Shield,
+    Calendar, Zap, Target, Upload, Clock, Camera, X,
+    Footprints, Salad, Recycle, BatteryLow, Bike, Globe, Shield,
     Repeat, MessageCircle, TreePine
 } from 'lucide-react'
 
 const card = {
-    background: 'rgba(255,255,255,0.75)', backdropFilter: 'blur(12px)',
-    border: '1px solid rgba(255,255,255,0.3)', borderRadius: '16px',
-    boxShadow: '0 4px 30px rgba(0,0,0,0.06)'
+    background: '#ffffff',
+    border: '1px solid #e2e8e4',
+    borderRadius: '20px',
+    boxShadow: '0 4px 20px rgba(11, 41, 32, 0.04)'
 }
 
 export default function Challenges() {
@@ -98,8 +99,8 @@ export default function Challenges() {
             let met = false
             switch (badge.requirement) {
                 case 'first_log': {
-                    const logCount = await db.count('co2_logs', { user_id: user.id })
-                    met = logCount >= 1
+                    const actionCount = userCompletions.length
+                    met = actionCount >= 1
                     break
                 }
                 case '10_challenges':
@@ -239,7 +240,7 @@ export default function Challenges() {
             'battery-low': BatteryLow,
             'battery_low': BatteryLow,
             'bike': Bike,
-            'leaf': Leaf,
+            'leaf': Globe,
             'shield': Shield,
             'repeat': Repeat,
             'message-circle': MessageCircle,
@@ -269,10 +270,10 @@ export default function Challenges() {
     const pendingCount = completions.filter(c => c.status === 'pending').length
 
     const statCards = [
-        { icon: Trophy, color: '#f59e0b', val: approvedCount, label: 'Approved' },
-        { icon: Clock, color: '#f97316', val: pendingCount, label: 'Pending' },
-        { icon: Flame, color: '#ef4444', val: profile?.streak || 0, label: 'Day Streak' },
-        { icon: Award, color: '#8b5cf6', val: userBadges.length, label: 'Badges' },
+        { icon: Trophy, tone: 'amber', val: approvedCount, label: 'Approved' },
+        { icon: Clock, tone: 'orange', val: pendingCount, label: 'Pending' },
+        { icon: Flame, tone: 'rose', val: profile?.streak || 0, label: 'Day Streak' },
+        { icon: Award, tone: 'purple', val: userBadges.length, label: 'Badges' },
     ]
 
     function renderStatusBadge(status) {
@@ -321,22 +322,21 @@ export default function Challenges() {
             : { bg: '#f3e8ff', border: '#c4b5fd', text: '#7c3aed', gradFrom: '#a78bfa', gradTo: '#7c3aed', btnBg: '#8b5cf6' }
 
         return (
-            <div key={ch.id} style={{
-                ...card, padding: '16px', display: 'flex', alignItems: 'center', gap: '16px',
+            <div key={ch.id} className="challenge-row" style={{
+                ...card, padding: '16px', display: 'flex', alignItems: 'center', gap: '14px', flexWrap: 'wrap',
                 background: submitted ? `${accent.bg}80` : card.background,
                 borderColor: submitted ? accent.border : undefined
             }}>
                 <div style={{
-                    width: '44px', height: '44px', minWidth: '44px', borderRadius: '12px',
+                    width: '40px', height: '40px', minWidth: '40px', borderRadius: '12px',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    background: submitted ? accent.bg : `linear-gradient(135deg, ${accent.gradFrom}, ${accent.gradTo})`,
-                    color: submitted ? accent.text : 'white'
+                    background: '#ecfdf5', color: '#065f46'
                 }}>
-                    {status === 'approved' ? <CheckCircle size={20} /> : submitted ? <Clock size={20} /> : <Icon size={20} />}
+                    {status === 'approved' ? <CheckCircle size={19} /> : submitted ? <Clock size={19} /> : <Icon size={19} />}
                 </div>
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ flex: '1 1 180px', minWidth: 0 }}>
                     <h3 style={{ fontWeight: 600, fontSize: '14px', color: '#1f2937' }}>{ch.title}</h3>
-                    <p style={{ fontSize: '12px', color: '#9ca3af', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{ch.description}</p>
+                    <p style={{ fontSize: '12px', color: '#6b7280', lineHeight: 1.4 }}>{ch.description}</p>
                 </div>
                 <div style={{ textAlign: 'right', flexShrink: 0 }}>
                     <p style={{ fontSize: '14px', fontWeight: 700, color: accent.text, marginBottom: '4px' }}>+{ch.points} pts</p>
@@ -356,20 +356,44 @@ export default function Challenges() {
         )
     }
 
+    const completedTodayCount = todayDaily.filter(c => !!getCompletionStatus(c.id)).length
+    const dailyPct = todayDaily.length > 0 ? Math.round((completedTodayCount / todayDaily.length) * 100) : 0
+
     return (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-            <div>
-                <h1 style={{ fontSize: '28px', fontWeight: 700, fontFamily: 'Poppins, sans-serif' }}>Challenges</h1>
-                <p style={{ color: '#9ca3af', marginTop: '4px' }}>Complete eco-challenges, upload proof, and earn rewards</p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: '22px' }}>
+            {/* Hero Banner inspired by Financial Goals reference */}
+            <div style={{
+                borderRadius: '24px',
+                padding: '26px 28px',
+                background: 'linear-gradient(135deg, #0b7a53 0%, #065f46 55%, #022c22 100%)',
+                color: 'white',
+                boxShadow: '0 16px 36px rgba(6, 78, 59, 0.2)'
+            }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: '12px' }}>
+                    <div>
+                        <h1 style={{ fontSize: '26px', fontWeight: 700, color: 'white', margin: 0 }}>Build Your Eco Impact</h1>
+                        <p style={{ color: '#d1fae5', marginTop: '4px', fontSize: '13.5px' }}>
+                            Complete daily challenges, upload photo proof, and unlock badges.
+                        </p>
+                    </div>
+                    <span style={{
+                        padding: '6px 14px', borderRadius: '999px', fontSize: '12px', fontWeight: 700,
+                        background: 'rgba(255,255,255,0.16)', color: '#ffffff'
+                    }}>
+                        {completedTodayCount}/{todayDaily.length} Daily Done
+                    </span>
+                </div>
+                <div style={{ marginTop: '16px', height: '8px', borderRadius: '999px', background: 'rgba(255,255,255,0.2)', overflow: 'hidden' }}>
+                    <div style={{ width: `${dailyPct}%`, height: '100%', background: '#ffffff', borderRadius: '999px', transition: 'width 0.4s ease' }} />
+                </div>
             </div>
 
             {/* Stats */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px' }} className="stats-grid">
                 {statCards.map((s, i) => (
-                    <div key={i} style={{ ...card, padding: '16px', textAlign: 'center' }}>
-                        <s.icon size={22} color={s.color} style={{ margin: '0 auto 8px' }} />
-                        <p style={{ fontSize: '20px', fontWeight: 700 }}>{s.val}</p>
-                        <p style={{ fontSize: '12px', color: '#9ca3af' }}>{s.label}</p>
+                    <div key={i} className="glass-card" style={{ ...card, padding: '18px', textAlign: 'center' }}>
+                        <p style={{ fontSize: '24px', fontWeight: 700, fontFamily: 'Poppins, sans-serif', color: '#065f46' }}>{s.val}</p>
+                        <p style={{ fontSize: '12px', color: '#64748b', marginTop: '4px' }}>{s.label}</p>
                     </div>
                 ))}
             </div>
@@ -428,19 +452,19 @@ export default function Challenges() {
                         const earned = userBadges.some(ub => ub.badge_id === badge.id)
                         return (
                             <div key={badge.id} style={{
-                                ...card, padding: '16px', textAlign: 'center', opacity: earned ? 1 : 0.5,
-                                borderColor: earned ? '#fcd34d' : undefined
+                                ...card, padding: '18px', textAlign: 'center', opacity: earned ? 1 : 0.6,
+                                borderColor: earned ? '#a7f3d0' : undefined
                             }}>
                                 <div style={{
-                                    width: '56px', height: '56px', margin: '0 auto 8px',
-                                    borderRadius: '16px', display: 'flex', alignItems: 'center', justifyContent: 'center',
-                                    background: earned ? 'linear-gradient(135deg, #fbbf24, #d97706)' : '#f3f4f6',
-                                    boxShadow: earned ? '0 4px 12px rgba(251,191,36,0.4)' : 'none'
+                                    width: '44px', height: '44px', margin: '0 auto 10px', borderRadius: '12px',
+                                    background: earned ? '#ecfdf5' : '#f1f5f9',
+                                    color: earned ? '#065f46' : '#94a3b8',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center'
                                 }}>
-                                    {earned ? <Award size={24} color="white" /> : <Lock size={20} color="#9ca3af" />}
+                                    {earned ? <Award size={20} /> : <Lock size={18} />}
                                 </div>
-                                <p style={{ fontSize: '14px', fontWeight: 600 }}>{badge.name}</p>
-                                <p style={{ fontSize: '10px', color: '#9ca3af', marginTop: '4px' }}>{badge.description}</p>
+                                <p style={{ fontSize: '14px', fontWeight: 700 }}>{badge.name}</p>
+                                <p style={{ fontSize: '11px', color: '#6b7280', marginTop: '4px' }}>{badge.description}</p>
                             </div>
                         )
                     })}

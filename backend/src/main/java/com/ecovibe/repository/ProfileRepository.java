@@ -6,5 +6,6 @@ import java.util.Optional;
 
 public interface ProfileRepository extends JpaRepository<Profile, String> {
     Optional<Profile> findByStudentId(String studentId);
+    Optional<Profile> findByStudentIdIgnoreCase(String studentId);
+    Optional<Profile> findByContactEmailIgnoreCase(String contactEmail);
 }
-

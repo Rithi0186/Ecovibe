@@ -6,18 +6,19 @@ import { db } from '../lib/db'
 import {
     Shield, CheckCircle, XCircle, Trash2, Eye, Users, Activity,
     MessageSquare, Image, Clock, LogOut, Loader2, Plus, Calendar, MapPin,
-    Award, BarChart3, Leaf, QrCode, AlertTriangle
+    Award, BarChart3, QrCode, AlertTriangle, RotateCcw, Send, X
 } from 'lucide-react'
 import Modal from '../components/Modal'
 
 const card = {
-    background: 'rgba(255,255,255,0.75)', backdropFilter: 'blur(12px)',
-    border: '1px solid rgba(255,255,255,0.3)', borderRadius: '16px',
-    boxShadow: '0 4px 30px rgba(0,0,0,0.06)'
+    background: '#ffffff',
+    border: '1px solid #e2e8e4',
+    borderRadius: '20px',
+    boxShadow: '0 4px 20px rgba(11, 41, 32, 0.04)'
 }
 
 export default function AdminDashboard() {
-    const { adminLogout } = useAuth()
+    const { profile, adminLogout } = useAuth()
     const toast = useToast()
     const navigate = useNavigate()
     const [activeTab, setActiveTab] = useState('proofs')
@@ -31,15 +32,29 @@ export default function AdminDashboard() {
     // Feed state
     const [posts, setPosts] = useState([])
     const [deletingPost, setDeletingPost] = useState(null)
+    const [showAdminFeedModal, setShowAdminFeedModal] = useState(false)
+    const [adminPostLoading, setAdminPostLoading] = useState(false)
+    const [adminPostForm, setAdminPostForm] = useState({
+        post_type: 'story',
+        content: '',
+        location: '',
+        poll_question: '',
+        poll_options: ['', ''],
+        poll_duration_days: '7',
+        photo: null
+    })
+    const [adminPostPreview, setAdminPostPreview] = useState(null)
 
     // Activity state
     const [users, setUsers] = useState([])
     const [stats, setStats] = useState({})
     const [recentActivity, setRecentActivity] = useState([])
+    const [resettingLeaderboard, setResettingLeaderboard] = useState(false)
 
     // Eco Drives state
     const [adminDrives, setAdminDrives] = useState([])
     const [showAddDriveModal, setShowAddDriveModal] = useState(false)
+    const [announceDriveOnFeed, setAnnounceDriveOnFeed] = useState(true)
     const [driveActionLoading, setDriveActionLoading] = useState(null)
     const [newDrive, setNewDrive] = useState({
         title: '',
@@ -191,11 +206,95 @@ export default function AdminDashboard() {
             const postComments = await db.query('post_comments', { post_id: post.id })
             for (const comment of postComments) await db.remove('post_comments', comment.id)
 
+            const postVotes = await db.query('post_poll_votes', { post_id: post.id })
+            for (const vote of postVotes) await db.remove('post_poll_votes', vote.id)
+
             await db.remove('posts', post.id)
             toast.success('Post deleted')
             setPosts(prev => prev.filter(p => p.id !== post.id))
         } catch (err) { toast.error(err.message) }
         finally { setDeletingPost(null) }
+    }
+
+    function handleAdminPhotoSelect(e) {
+        const file = e.target.files?.[0]
+        if (!file) return
+        if (!file.type.startsWith('image/')) {
+            toast.warning('Please select an image file')
+            e.target.value = ''
+            return
+        }
+        setAdminPostForm(prev => ({ ...prev, photo: file }))
+        const reader = new FileReader()
+        reader.onload = ev => setAdminPostPreview(ev.target.result)
+        reader.readAsDataURL(file)
+        e.target.value = ''
+    }
+
+    async function handleAdminCreatePost(e) {
+        e.preventDefault()
+        const isPoll = adminPostForm.post_type === 'poll'
+        const cleanOpts = (adminPostForm.poll_options || []).map(o => o.trim()).filter(Boolean)
+
+        if (isPoll) {
+            if (!adminPostForm.poll_question.trim()) {
+                toast.warning('Enter a poll question')
+                return
+            }
+            if (cleanOpts.length < 2) {
+                toast.warning('Add at least 2 poll options')
+                return
+            }
+        } else if (!adminPostForm.content.trim() && !adminPostForm.photo) {
+            toast.warning('Write post content or attach an image')
+            return
+        }
+
+        setAdminPostLoading(true)
+        try {
+            let imageUrl = null
+            if (adminPostForm.photo) {
+                const fileName = `admin-${Date.now()}-${adminPostForm.photo.name}`
+                const uploaded = await db.upload('post_images', fileName, adminPostForm.photo)
+                imageUrl = uploaded?.url || null
+            }
+
+            const days = Number(adminPostForm.poll_duration_days)
+            const pollEndsAt = isPoll && days > 0 ? new Date(Date.now() + days * 86400000).toISOString() : null
+
+            await db.insert('posts', {
+                user_id: profile?.id || 'admin-001',
+                student_id: profile?.student_id || 'ADMIN',
+                post_type: adminPostForm.post_type,
+                content: adminPostForm.content.trim() || (isPoll ? 'Vote below.' : 'Campus Sustainability Announcement'),
+                image_url: imageUrl,
+                media_urls: imageUrl ? JSON.stringify([imageUrl]) : null,
+                location: adminPostForm.location.trim() || null,
+                poll_question: isPoll ? adminPostForm.poll_question.trim() : null,
+                poll_options: isPoll ? JSON.stringify(cleanOpts) : null,
+                poll_ends_at: pollEndsAt,
+                tags: isPoll ? ['Climate Action'] : ['Campus Announcement'],
+                points_awarded: 0
+            })
+
+            toast.success(isPoll ? 'Campus poll published to Feed' : 'Announcement posted to Feed')
+            setShowAdminFeedModal(false)
+            setAdminPostForm({
+                post_type: 'story',
+                content: '',
+                location: '',
+                poll_question: '',
+                poll_options: ['', ''],
+                poll_duration_days: '7',
+                photo: null
+            })
+            setAdminPostPreview(null)
+            await loadPosts()
+        } catch (err) {
+            toast.error(err.message || 'Failed to publish feed post')
+        } finally {
+            setAdminPostLoading(false)
+        }
     }
 
     // ──── ACTIVITY ────
@@ -219,13 +318,13 @@ export default function AdminDashboard() {
             setRecentActivity(enrichedComps)
             
             const allPosts = await db.getAll('posts')
-            const allLogs = await db.getAll('co2_logs')
+            const allListings = await db.getAll('marketplace_listings')
             const allReportsData = await db.getAll('waste_reports')
             
             setStats({
                 totalUsers: allUsers.length,
                 totalPosts: allPosts.length,
-                totalCO2Logs: allLogs.length,
+                totalListings: allListings.length,
                 totalReports: allReportsData.length,
                 totalPoints: allUsers.reduce((s, u) => s + (u.eco_points || 0), 0),
             })
@@ -253,12 +352,18 @@ export default function AdminDashboard() {
 
         setDriveActionLoading('adding')
         try {
-            await db.insert('eco_drives', {
+            const drivePayload = {
                 ...newDrive,
-                points: parseInt(newDrive.points),
+                points: parseInt(newDrive.points, 10) || 50,
                 status: 'active'
-            })
-            toast.success('Eco Drive posted successfully! 🌿')
+            }
+            await db.insert('eco_drives', drivePayload)
+
+            if (announceDriveOnFeed) {
+                await postDriveAnnouncementToFeed(drivePayload)
+            }
+
+            toast.success(announceDriveOnFeed ? 'Eco Drive posted & shared on Feed' : 'Eco Drive posted successfully')
             setShowAddDriveModal(false)
             setNewDrive({
                 title: '',
@@ -269,9 +374,42 @@ export default function AdminDashboard() {
                 location: '',
                 code: ''
             })
+            setAnnounceDriveOnFeed(true)
             await loadDrives()
         } catch (err) {
             toast.error(err.message)
+        } finally {
+            setDriveActionLoading(null)
+        }
+    }
+
+    async function postDriveAnnouncementToFeed(drive) {
+        const formattedDate = drive.date ? new Date(drive.date).toLocaleDateString('en', { month: 'short', day: 'numeric', year: 'numeric' }) : 'Upcoming'
+        const details = [
+            `New Eco Drive: ${drive.title}`,
+            drive.description ? drive.description.trim() : null,
+            `Date: ${formattedDate}${drive.location ? ` · Location: ${drive.location}` : ''}`,
+            `Reward: +${drive.points || 50} EcoPoints · Check-in Code: ${drive.code}`
+        ].filter(Boolean).join('\n')
+
+        await db.insert('posts', {
+            user_id: profile?.id || 'admin-001',
+            student_id: profile?.student_id || 'ADMIN',
+            post_type: 'story',
+            content: details,
+            location: drive.location || 'Campus Quad',
+            tags: [drive.type || 'Eco Drive', 'Climate Action'],
+            points_awarded: 0
+        })
+    }
+
+    async function handleShareDriveToFeed(drive) {
+        setDriveActionLoading(`share-${drive.id}`)
+        try {
+            await postDriveAnnouncementToFeed(drive)
+            toast.success('Drive announced on Sustainability Feed')
+        } catch (err) {
+            toast.error(err.message || 'Could not post drive to feed')
         } finally {
             setDriveActionLoading(null)
         }
@@ -286,6 +424,22 @@ export default function AdminDashboard() {
             setAdminDrives(prev => prev.filter(d => d.id !== id))
         } catch (err) { toast.error(err.message) }
         finally { setDriveActionLoading(null) }
+    }
+
+    async function handleResetLeaderboard() {
+        if (!window.confirm('Reset EcoPoints and streaks to 0 for all users on the Campus Leaderboard?')) return
+        setResettingLeaderboard(true)
+        try {
+            const res = await fetch('/api/profiles/reset-leaderboard', { method: 'POST' })
+            const data = await res.json().catch(() => ({}))
+            if (!res.ok) throw new Error(data.error || 'Failed to reset leaderboard')
+            toast.success('Campus Leaderboard reset to 0 points')
+            await loadActivity()
+        } catch (err) {
+            toast.error(err.message || 'Could not reset leaderboard')
+        } finally {
+            setResettingLeaderboard(false)
+        }
     }
 
     function handleLogout() {
@@ -316,13 +470,11 @@ export default function AdminDashboard() {
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between'
             }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                    <div style={{
-                        width: '36px', height: '36px',
-                        background: 'linear-gradient(135deg, #66bb6a, #2e7d32)',
-                        borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center'
-                    }}>
-                        <Leaf size={20} color="white" />
-                    </div>
+                    <img
+                        src="/favicon.svg"
+                        alt="EcoVibe Admin"
+                        style={{ width: '36px', height: '36px', borderRadius: '10px', display: 'block' }}
+                    />
                     <div>
                         <h1 style={{ fontSize: '16px', fontWeight: 700, fontFamily: 'Poppins, sans-serif', color: '#1b5e20' }}>EcoVibe Admin</h1>
                         <p style={{ fontSize: '11px', color: '#9ca3af' }}>Admin Portal</p>
@@ -550,7 +702,24 @@ export default function AdminDashboard() {
                 )}
                 {activeTab === 'feed' && (
                     <div>
-                        <h2 style={{ fontSize: '22px', fontWeight: 700, fontFamily: 'Poppins, sans-serif', color: '#1b5e20', marginBottom: '16px' }}>Feed Moderation</h2>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px', gap: '12px', flexWrap: 'wrap' }}>
+                            <div>
+                                <h2 style={{ fontSize: '22px', fontWeight: 700, fontFamily: 'Poppins, sans-serif', color: '#1b5e20', margin: 0 }}>Feed &amp; Polls Management</h2>
+                                <p style={{ fontSize: '13px', color: '#6b7280', marginTop: '2px' }}>Publish campus polls or announcements and moderate community posts</p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowAdminFeedModal(true)}
+                                style={{
+                                    display: 'inline-flex', alignItems: 'center', gap: '8px',
+                                    padding: '10px 16px', borderRadius: '10px', background: '#065f46',
+                                    color: 'white', border: 'none', fontWeight: 600, fontSize: '13px', cursor: 'pointer',
+                                    boxShadow: '0 4px 12px rgba(6,95,70,0.2)'
+                                }}
+                            >
+                                <Plus size={16} /> Post to Feed
+                            </button>
+                        </div>
 
                         {loading ? (
                             <div style={{ textAlign: 'center', padding: '60px 0' }}>
@@ -580,7 +749,12 @@ export default function AdminDashboard() {
                                                     {new Date(post.created_at).toLocaleDateString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                                 </span>
                                             </div>
-                                            <p style={{ color: '#374151', fontSize: '14px', lineHeight: 1.5, marginBottom: '8px' }}>{post.content}</p>
+                                            {post.poll_question && (
+                                                <p style={{ fontSize: '13px', fontWeight: 700, color: '#065f46', marginBottom: '4px' }}>
+                                                    Poll: {post.poll_question}
+                                                </p>
+                                            )}
+                                            <p style={{ color: '#374151', fontSize: '14px', lineHeight: 1.5, marginBottom: '8px', whiteSpace: 'pre-line' }}>{post.content}</p>
                                             {post.image_url && (
                                                 <img src={post.image_url} alt="" style={{
                                                     maxWidth: '200px', height: '100px', objectFit: 'cover',
@@ -588,8 +762,8 @@ export default function AdminDashboard() {
                                                 }} />
                                             )}
                                             <div style={{ display: 'flex', gap: '16px', fontSize: '12px', color: '#9ca3af' }}>
-                                                <span>❤️ {post.post_likes?.length || 0}</span>
-                                                <span>💬 {post.post_comments?.length || 0}</span>
+                                                <span>{post.post_likes?.length || 0} Upvotes</span>
+                                                <span>{post.post_comments?.length || 0} Comments</span>
                                             </div>
                                         </div>
 
@@ -630,7 +804,7 @@ export default function AdminDashboard() {
                                     {[
                                         { icon: Users, color: '#2e7d32', bg: '#e8f5e9', val: stats.totalUsers, label: 'Total Users' },
                                         { icon: MessageSquare, color: '#1565c0', bg: '#e3f2fd', val: stats.totalPosts, label: 'Total Posts' },
-                                        { icon: BarChart3, color: '#e65100', bg: '#fff3e0', val: stats.totalCO2Logs, label: 'CO2 Entries' },
+                                        { icon: BarChart3, color: '#e65100', bg: '#fff3e0', val: stats.totalListings, label: 'GreenSwap Items' },
                                         { icon: Award, color: '#6a1b9a', bg: '#f3e5f5', val: stats.totalPoints, label: 'Total Points' },
                                     ].map((s, i) => (
                                         <div key={i} style={{ ...card, padding: '20px', textAlign: 'center' }}>
@@ -650,9 +824,26 @@ export default function AdminDashboard() {
                                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }} className="admin-grid">
                                     {/* User Leaderboard */}
                                     <div style={{ ...card, padding: '20px' }}>
-                                        <h3 style={{ fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px', color: '#1b5e20' }}>
-                                            <Users size={16} color="#2e7d32" /> User Leaderboard
-                                        </h3>
+                                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', gap: '8px', flexWrap: 'wrap' }}>
+                                            <h3 style={{ fontWeight: 600, display: 'flex', alignItems: 'center', gap: '8px', color: '#1b5e20', margin: 0 }}>
+                                                <Users size={16} color="#2e7d32" /> User Leaderboard
+                                            </h3>
+                                            <button
+                                                type="button"
+                                                onClick={handleResetLeaderboard}
+                                                disabled={resettingLeaderboard}
+                                                style={{
+                                                    display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                    padding: '6px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 600,
+                                                    background: '#fef2f2', color: '#dc2626',
+                                                    border: '1px solid #fecaca', cursor: 'pointer',
+                                                    opacity: resettingLeaderboard ? 0.7 : 1
+                                                }}
+                                            >
+                                                {resettingLeaderboard ? <Loader2 size={12} style={{ animation: 'spin 1s linear infinite' }} /> : <RotateCcw size={12} />}
+                                                Reset Leaderboard
+                                            </button>
+                                        </div>
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', maxHeight: '400px', overflowY: 'auto' }}>
                                             {users.slice(0, 20).map((u, i) => (
                                                 <div key={u.id} style={{
@@ -767,10 +958,24 @@ export default function AdminDashboard() {
                                             <span style={{ display: 'flex', alignItems: 'center', gap: '4px' }}><MapPin size={13} /> {drive.location}</span>
                                         </div>
                                         
-                                        <div style={{ background: '#f9fafb', border: '1px dashed #d1d5db', borderRadius: '12px', padding: '12px', textAlign: 'center' }}>
+                                        <div style={{ background: '#f9fafb', border: '1px dashed #d1d5db', borderRadius: '12px', padding: '12px', textAlign: 'center', marginBottom: '10px' }}>
                                             <p style={{ fontSize: '10px', color: '#6b7280', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '2px' }}>Drive Code</p>
                                             <p style={{ fontSize: '24px', fontFamily: 'monospace', fontWeight: 700, color: '#7c3aed', letterSpacing: '4px' }}>{drive.code || 'N/A'}</p>
                                         </div>
+                                        <button
+                                            type="button"
+                                            onClick={() => handleShareDriveToFeed(drive)}
+                                            disabled={driveActionLoading === `share-${drive.id}`}
+                                            style={{
+                                                display: 'inline-flex', alignItems: 'center', gap: '6px',
+                                                padding: '6px 12px', borderRadius: '8px', fontSize: '12px', fontWeight: 600,
+                                                background: '#ecfdf5', color: '#065f46', border: '1px solid #bbf7d0',
+                                                cursor: 'pointer'
+                                            }}
+                                        >
+                                            {driveActionLoading === `share-${drive.id}` ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
+                                            Share to Feed
+                                        </button>
                                     </div>
                                 ))}
                             </div>
@@ -812,7 +1017,7 @@ export default function AdminDashboard() {
                             onChange={e => setNewDrive({...newDrive, description: e.target.value})}
                         />
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    <div className="mobile-stack-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                             <label style={{ fontSize: '13px', fontWeight: 600, color: '#374151' }}>Type</label>
                             <select 
@@ -836,7 +1041,7 @@ export default function AdminDashboard() {
                             />
                         </div>
                     </div>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+                    <div className="mobile-stack-2" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
                             <label style={{ fontSize: '13px', fontWeight: 600, color: '#374151' }}>Date</label>
                             <input 
@@ -865,6 +1070,14 @@ export default function AdminDashboard() {
                             onChange={e => setNewDrive({...newDrive, code: e.target.value.toUpperCase()})}
                         />
                     </div>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#374151', cursor: 'pointer' }}>
+                        <input
+                            type="checkbox"
+                            checked={announceDriveOnFeed}
+                            onChange={e => setAnnounceDriveOnFeed(e.target.checked)}
+                        />
+                        Also announce this drive on the Sustainability Feed
+                    </label>
                     <button 
                         type="submit"
                         disabled={driveActionLoading === 'adding'}
@@ -879,9 +1092,157 @@ export default function AdminDashboard() {
                 </form>
             </Modal>
 
+            {/* Admin Post to Feed Modal */}
+            <Modal isOpen={showAdminFeedModal} onClose={() => setShowAdminFeedModal(false)} title="Publish to Sustainability Feed" size="md">
+                <form onSubmit={handleAdminCreatePost} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
+                    <div style={{ display: 'flex', gap: '6px', background: '#f3f4f6', padding: '4px', borderRadius: '10px' }}>
+                        {[
+                            { key: 'story', label: 'Announcement' },
+                            { key: 'poll', label: 'Campus Poll' },
+                            { key: 'proposal', label: 'Proposal' },
+                            { key: 'tip', label: 'Green Tip' }
+                        ].map(mode => (
+                            <button
+                                key={mode.key}
+                                type="button"
+                                onClick={() => setAdminPostForm(p => ({ ...p, post_type: mode.key }))}
+                                style={{
+                                    flex: 1, padding: '8px 6px', borderRadius: '8px', fontSize: '12px', fontWeight: 600,
+                                    border: 'none', cursor: 'pointer',
+                                    background: adminPostForm.post_type === mode.key ? '#ffffff' : 'transparent',
+                                    color: adminPostForm.post_type === mode.key ? '#065f46' : '#6b7280'
+                                }}
+                            >
+                                {mode.label}
+                            </button>
+                        ))}
+                    </div>
+
+                    {adminPostForm.post_type === 'poll' && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', padding: '12px', borderRadius: '12px', background: '#f8fcf9', border: '1px solid #d1fae5' }}>
+                            <div>
+                                <label style={{ fontSize: '12px', fontWeight: 600, color: '#065f46', display: 'block', marginBottom: '4px' }}>Poll Question *</label>
+                                <input
+                                    style={{ width: '100%', padding: '9px 12px', borderRadius: '8px', border: '1px solid #dbe5df', fontSize: '13px', boxSizing: 'border-box' }}
+                                    placeholder="e.g., Which sustainability drive works best this weekend?"
+                                    value={adminPostForm.poll_question}
+                                    onChange={e => setAdminPostForm(p => ({ ...p, poll_question: e.target.value }))}
+                                />
+                            </div>
+                            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                                    <span style={{ fontSize: '12px', fontWeight: 600, color: '#374151' }}>Options</span>
+                                    {adminPostForm.poll_options.length < 5 && (
+                                        <button
+                                            type="button"
+                                            onClick={() => setAdminPostForm(p => ({ ...p, poll_options: [...p.poll_options, ''] }))}
+                                            style={{ background: 'none', border: 'none', color: '#059669', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}
+                                        >
+                                            + Add Option
+                                        </button>
+                                    )}
+                                </div>
+                                {adminPostForm.poll_options.map((opt, idx) => (
+                                    <div key={idx} style={{ display: 'flex', gap: '6px' }}>
+                                        <input
+                                            style={{ flex: 1, padding: '8px 10px', borderRadius: '8px', border: '1px solid #dbe5df', fontSize: '13px' }}
+                                            placeholder={`Option ${idx + 1}`}
+                                            value={opt}
+                                            onChange={e => setAdminPostForm(p => ({
+                                                ...p,
+                                                poll_options: p.poll_options.map((o, i) => (i === idx ? e.target.value : o))
+                                            }))}
+                                        />
+                                        {adminPostForm.poll_options.length > 2 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => setAdminPostForm(p => ({
+                                                    ...p,
+                                                    poll_options: p.poll_options.filter((_, i) => i !== idx)
+                                                }))}
+                                                style={{ border: '1px solid #e5e7eb', background: 'white', borderRadius: '8px', padding: '0 8px', cursor: 'pointer', color: '#6b7280' }}
+                                            >
+                                                <X size={14} />
+                                            </button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                            <div>
+                                <label style={{ fontSize: '12px', fontWeight: 600, color: '#374151', display: 'block', marginBottom: '4px' }}>Poll Duration</label>
+                                <select
+                                    style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', border: '1px solid #dbe5df', fontSize: '13px' }}
+                                    value={adminPostForm.poll_duration_days}
+                                    onChange={e => setAdminPostForm(p => ({ ...p, poll_duration_days: e.target.value }))}
+                                >
+                                    <option value="3">3 days</option>
+                                    <option value="7">7 days</option>
+                                    <option value="14">14 days</option>
+                                    <option value="0">No expiry</option>
+                                </select>
+                            </div>
+                        </div>
+                    )}
+
+                    <div>
+                        <label style={{ fontSize: '13px', fontWeight: 600, color: '#374151', display: 'block', marginBottom: '4px' }}>
+                            {adminPostForm.post_type === 'poll' ? 'Context (optional)' : 'Message *'}
+                        </label>
+                        <textarea
+                            style={{ width: '100%', padding: '10px 12px', borderRadius: '8px', border: '1px solid #e5e7eb', outline: 'none', height: '90px', resize: 'vertical', boxSizing: 'border-box', fontSize: '13px' }}
+                            placeholder="Write announcement, drive highlight, or poll context for students..."
+                            value={adminPostForm.content}
+                            onChange={e => setAdminPostForm(p => ({ ...p, content: e.target.value }))}
+                        />
+                    </div>
+
+                    <div style={{ display: 'flex', gap: '10px', alignItems: 'center', flexWrap: 'wrap' }}>
+                        <input
+                            style={{ flex: 1, minWidth: '160px', padding: '9px 12px', borderRadius: '8px', border: '1px solid #e5e7eb', fontSize: '13px' }}
+                            placeholder="Campus location (optional)"
+                            value={adminPostForm.location}
+                            onChange={e => setAdminPostForm(p => ({ ...p, location: e.target.value }))}
+                        />
+                        <label style={{ padding: '8px 12px', borderRadius: '8px', border: '1px solid #dbe5df', background: '#f8fcf9', color: '#065f46', fontSize: '12px', fontWeight: 600, cursor: 'pointer' }}>
+                            {adminPostForm.photo ? 'Change Photo' : 'Attach Photo'}
+                            <input type="file" accept="image/*" style={{ display: 'none' }} onChange={handleAdminPhotoSelect} />
+                        </label>
+                    </div>
+
+                    {adminPostPreview && (
+                        <div style={{ position: 'relative', borderRadius: '10px', overflow: 'hidden', border: '1px solid #dbe5df' }}>
+                            <img src={adminPostPreview} alt="Preview" style={{ width: '100%', maxHeight: '160px', objectFit: 'cover', display: 'block' }} />
+                            <button
+                                type="button"
+                                onClick={() => { setAdminPostPreview(null); setAdminPostForm(p => ({ ...p, photo: null })) }}
+                                style={{ position: 'absolute', top: '8px', right: '8px', width: '26px', height: '26px', borderRadius: '50%', background: 'rgba(0,0,0,0.65)', color: 'white', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+                            >
+                                <X size={14} />
+                            </button>
+                        </div>
+                    )}
+
+                    <button
+                        type="submit"
+                        disabled={adminPostLoading}
+                        style={{
+                            padding: '12px', borderRadius: '10px', border: 'none',
+                            background: '#065f46', color: 'white', fontWeight: 700, cursor: 'pointer',
+                            display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px'
+                        }}
+                    >
+                        {adminPostLoading ? <Loader2 size={16} className="animate-spin" /> : <><Send size={15} /> Publish to Feed</>}
+                    </button>
+                </form>
+            </Modal>
+
             <style>{`
                 .animate-spin { animation: spin 1s linear infinite; }
                 @keyframes spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+                @media (max-width: 768px) {
+                    .admin-stats-grid { grid-template-columns: repeat(2, 1fr) !important; }
+                    .admin-grid { grid-template-columns: 1fr !important; }
+                }
             `}</style>
         </div>
     )

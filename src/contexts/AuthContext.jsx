@@ -6,8 +6,11 @@ const AuthContext = createContext({})
 // eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext)
 
-const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '') || '/api'
-const SHOULD_CALL_API = import.meta.env.DEV || Boolean((import.meta.env.VITE_API_URL || '').trim())
+const RAW_API_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+const API_BASE = RAW_API_URL
+    ? (RAW_API_URL.endsWith('/api') ? RAW_API_URL : `${RAW_API_URL}/api`)
+    : '/api'
+const SHOULD_CALL_API = import.meta.env.DEV || Boolean(RAW_API_URL)
 const STORAGE_KEY_USER = 'ecovibe_active_user'
 const STORAGE_KEY_PROFILE = 'ecovibe_active_profile'
 const STORAGE_KEY_TOKEN = 'ecovibe_auth_token'

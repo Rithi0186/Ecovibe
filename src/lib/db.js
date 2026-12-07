@@ -6,8 +6,12 @@
  * operational even before the Spring Boot process is started.
  */
 
-const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '') || '/api'
-const SHOULD_CALL_API = import.meta.env.DEV || Boolean((import.meta.env.VITE_API_URL || '').trim())
+const RAW_API_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
+const API_BASE = RAW_API_URL
+    ? (RAW_API_URL.endsWith('/api') ? RAW_API_URL : `${RAW_API_URL}/api`)
+    : '/api'
+const BACKEND_ORIGIN = RAW_API_URL ? API_BASE.replace(/\/api$/, '') : ''
+const SHOULD_CALL_API = import.meta.env.DEV || Boolean(RAW_API_URL)
 
 // Initial seed data for fallback mode
 const INITIAL_FALLBACK_STORE = {
@@ -338,7 +342,8 @@ export const db = {
                 const contentType = res.headers.get('content-type') || ''
                 if (res.ok && contentType.includes('application/json')) {
                     const data = await res.json()
-                    const resolvedUrl = data.url || data.publicUrl
+                    const rawUrl = data.url || data.publicUrl
+                    const resolvedUrl = rawUrl && rawUrl.startsWith('/') ? `${BACKEND_ORIGIN}${rawUrl}` : rawUrl
                     return { data, url: resolvedUrl, publicUrl: resolvedUrl }
                 }
                 console.warn('Upload endpoint returned status:', res.status)
@@ -391,8 +396,9 @@ export const db = {
     /** Get public URL for an uploaded file */
     getPublicUrl(bucket, path) {
         if (!path) return ''
-        if (path.startsWith('http') || path.startsWith('data:') || path.startsWith('/')) return path
-        return `/uploads/${path}`
+        if (path.startsWith('http') || path.startsWith('data:')) return path
+        if (path.startsWith('/')) return `${BACKEND_ORIGIN}${path}`
+        return `${BACKEND_ORIGIN}/uploads/${path}`
     },
 
     /** Reset EcoPoints and streaks on leaderboard (backend with local fallback) */

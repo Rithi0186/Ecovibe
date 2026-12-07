@@ -6,7 +6,8 @@
  * operational even before the Spring Boot process is started.
  */
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api'
+const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '') || '/api'
+const SHOULD_CALL_API = import.meta.env.DEV || Boolean((import.meta.env.VITE_API_URL || '').trim())
 
 // Initial seed data for fallback mode
 const INITIAL_FALLBACK_STORE = {
@@ -150,6 +151,9 @@ function setLocalStore(table, data) {
 }
 
 async function request(url, options = {}) {
+    if (!SHOULD_CALL_API) {
+        throw new Error('Static deployment mode')
+    }
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 2500)
     try {
@@ -162,7 +166,8 @@ async function request(url, options = {}) {
             signal: controller.signal
         })
         clearTimeout(timeout)
-        if (!res.ok) {
+        const contentType = res.headers.get('content-type') || ''
+        if (!res.ok || !contentType.includes('application/json')) {
             throw new Error(`HTTP ${res.status}`)
         }
         return await res.json()
@@ -319,24 +324,27 @@ export const db = {
     async upload(bucket, path, file) {
         if (!file) return { url: null, path }
 
-        try {
-            const formData = new FormData()
-            formData.append('file', file)
-            formData.append('path', path || file.name)
-            formData.append('bucket', bucket || 'uploads')
+        if (SHOULD_CALL_API) {
+            try {
+                const formData = new FormData()
+                formData.append('file', file)
+                formData.append('path', path || file.name)
+                formData.append('bucket', bucket || 'uploads')
 
-            const res = await fetch(`${API_BASE}/upload`, {
-                method: 'POST',
-                body: formData
-            })
-            if (res.ok) {
-                const data = await res.json()
-                const resolvedUrl = data.url || data.publicUrl
-                return { data, url: resolvedUrl, publicUrl: resolvedUrl }
+                const res = await fetch(`${API_BASE}/upload`, {
+                    method: 'POST',
+                    body: formData
+                })
+                const contentType = res.headers.get('content-type') || ''
+                if (res.ok && contentType.includes('application/json')) {
+                    const data = await res.json()
+                    const resolvedUrl = data.url || data.publicUrl
+                    return { data, url: resolvedUrl, publicUrl: resolvedUrl }
+                }
+                console.warn('Upload endpoint returned status:', res.status)
+            } catch (err) {
+                console.warn('Upload endpoint unreachable, using compressed local fallback:', err?.message)
             }
-            console.warn('Upload endpoint returned status:', res.status)
-        } catch (err) {
-            console.warn('Upload endpoint unreachable, using compressed local fallback:', err?.message)
         }
 
         return new Promise((resolve) => {
@@ -385,5 +393,23 @@ export const db = {
         if (!path) return ''
         if (path.startsWith('http') || path.startsWith('data:') || path.startsWith('/')) return path
         return `/uploads/${path}`
+    },
+
+    /** Reset EcoPoints and streaks on leaderboard (backend with local fallback) */
+    async resetLeaderboard() {
+        try {
+            return await request(`${API_BASE}/profiles/reset-leaderboard`, { method: 'POST' })
+        } catch (err) {
+            if (SHOULD_CALL_API) {
+                console.warn('Reset leaderboard backend unavailable, resetting locally:', err?.message)
+            }
+            const list = getLocalStore('profiles').map((profile) => ({
+                ...profile,
+                eco_points: 0,
+                streak_days: 0
+            }))
+            setLocalStore('profiles', list)
+            return { ok: true, count: list.length }
+        }
     }
 }

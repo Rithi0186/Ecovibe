@@ -6,7 +6,8 @@ const AuthContext = createContext({})
 // eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => useContext(AuthContext)
 
-const API_BASE = import.meta.env.VITE_API_URL || '/api'
+const API_BASE = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '') || '/api'
+const SHOULD_CALL_API = import.meta.env.DEV || Boolean((import.meta.env.VITE_API_URL || '').trim())
 const STORAGE_KEY_USER = 'ecovibe_active_user'
 const STORAGE_KEY_PROFILE = 'ecovibe_active_profile'
 const STORAGE_KEY_TOKEN = 'ecovibe_auth_token'
@@ -45,7 +46,16 @@ function getLocalProfiles() {
         const saved = localStorage.getItem('ecovibe_db_profiles')
         if (saved) {
             const parsed = JSON.parse(saved)
-            if (Array.isArray(parsed) && parsed.length > 0) return parsed
+            if (Array.isArray(parsed) && parsed.length > 0) {
+                const existingIds = new Set(parsed.map((item) => item?.id))
+                const missingDefaults = DEFAULT_FALLBACK_PROFILES.filter((item) => !existingIds.has(item.id))
+                if (missingDefaults.length > 0) {
+                    const merged = [...parsed, ...missingDefaults]
+                    localStorage.setItem('ecovibe_db_profiles', JSON.stringify(merged))
+                    return merged
+                }
+                return parsed
+            }
         }
     } catch {
         // Ignore parse error
@@ -102,6 +112,9 @@ function readStoredSession() {
 }
 
 async function callAuthBackend(path, options = {}) {
+    if (!SHOULD_CALL_API) {
+        return { backendReachable: false }
+    }
     const controller = new AbortController()
     const timeout = setTimeout(() => controller.abort(), 3500)
     try {
@@ -111,7 +124,11 @@ async function callAuthBackend(path, options = {}) {
         })
         clearTimeout(timeout)
         const contentType = res.headers.get('content-type') || ''
-        if (!contentType.includes('application/json')) {
+        if (
+            res.status === 405
+            || !contentType.includes('application/json')
+            || (res.status === 404 && !path.startsWith('/auth/me') && !path.startsWith('/auth/reset-password'))
+        ) {
             return { backendReachable: false }
         }
         const data = await res.json().catch(() => ({}))

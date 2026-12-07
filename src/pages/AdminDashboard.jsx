@@ -378,9 +378,7 @@ export default function AdminDashboard() {
         if (!window.confirm('Reset EcoPoints and streaks to 0 for all users on the Campus Leaderboard?')) return
         setResettingLeaderboard(true)
         try {
-            const res = await fetch('/api/profiles/reset-leaderboard', { method: 'POST' })
-            const data = await res.json().catch(() => ({}))
-            if (!res.ok) throw new Error(data.error || 'Failed to reset leaderboard')
+            await db.resetLeaderboard()
             toast.success('Campus Leaderboard reset to 0 points')
             await loadActivity()
         } catch (err) {

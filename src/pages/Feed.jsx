@@ -47,9 +47,10 @@ function parseJsonArray(raw) {
     return []
 }
 
+// Strip non-ASCII characters (like legacy emojis) so tag pills stay clean text
 function cleanLabel(text) {
     if (!text) return ''
-    return String(text).replace(/^[\p{Emoji_Presentation}\p{Extended_Pictographic}\s]+/gu, '').trim() || String(text)
+    return String(text).replace(/[^\x20-\x7E]/g, '').trim() || String(text)
 }
 
 function getPostImages(post) {

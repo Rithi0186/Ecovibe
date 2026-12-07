@@ -106,26 +106,6 @@ export default function Landing() {
                             Explore Features
                         </a>
                     </div>
-
-                    <div style={{
-                        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
-                        gap: '16px', maxWidth: '640px', margin: '52px auto 0'
-                    }}>
-                        {[
-                            { val: '2,500+', label: 'Active Students' },
-                            { val: '450+', label: 'Challenges Completed' },
-                            { val: '1,200+', label: 'GreenSwap Trades' },
-                        ].map(s => (
-                            <div key={s.label} style={{
-                                background: 'rgba(255,255,255,0.07)',
-                                border: '1px solid rgba(255,255,255,0.12)',
-                                borderRadius: '16px', padding: '18px', textAlign: 'center'
-                            }}>
-                                <p style={{ fontSize: '24px', fontWeight: 700, color: '#34d399' }}>{s.val}</p>
-                                <p style={{ fontSize: '12px', color: '#cbd5e1', marginTop: '4px' }}>{s.label}</p>
-                            </div>
-                        ))}
-                    </div>
                 </div>
             </section>
 

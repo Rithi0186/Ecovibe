@@ -2,37 +2,47 @@ import { useState, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/Toast'
-import { LogIn, Loader2, Eye, EyeOff, Recycle, Star, Shield, ChevronRight, Users } from 'lucide-react'
+import { LogIn, Loader2, Eye, EyeOff, Recycle, Star, Shield, ChevronRight, Users, KeyRound } from 'lucide-react'
 
 export default function Login() {
     const location = useLocation()
     const [mode, setMode] = useState(location.state?.mode === 'admin' ? 'admin' : 'student')
+    const [showReset, setShowReset] = useState(false)
     const [studentId, setStudentId] = useState('')
     const [password, setPassword] = useState('')
+    const [resetForm, setResetForm] = useState({ studentId: '', email: '', newPassword: '' })
     const [showPass, setShowPass] = useState(false)
     const [error, setError] = useState('')
+    const [successMsg, setSuccessMsg] = useState('')
     const [loading, setLoading] = useState(false)
-    const { signIn, user, isAdminAuth } = useAuth()
+    const { signIn, resetPassword, user, isAdminAuth } = useAuth()
     const toast = useToast()
     const navigate = useNavigate()
+
+    const rawFrom = location.state?.from?.pathname
+    const safeStudentTarget = rawFrom && !rawFrom.startsWith('/admin') && rawFrom !== '/login'
+        ? rawFrom
+        : '/dashboard'
 
     useEffect(() => {
         if (location.state?.mode === 'admin') {
             setMode('admin')
+            setShowReset(false)
         }
     }, [location.state?.mode])
 
     useEffect(() => {
         if (mode === 'admin' && isAdminAuth) {
             navigate('/admin/dashboard', { replace: true })
-        } else if (mode === 'student' && user) {
-            navigate(location.state?.from?.pathname || '/dashboard', { replace: true })
+        } else if (mode === 'student' && user && !location.state?.mode) {
+            navigate(safeStudentTarget, { replace: true })
         }
-    }, [user, isAdminAuth, mode, navigate, location.state?.from?.pathname])
+    }, [user, isAdminAuth, mode, navigate, safeStudentTarget, location.state?.mode])
 
     async function handleSubmit(e) {
         e.preventDefault()
         setError('')
+        setSuccessMsg('')
 
         if (!studentId.trim() || !password) {
             setError(mode === 'admin' ? 'Please enter your Admin ID and password.' : 'Please enter your Roll Number / Email and password.')
@@ -51,7 +61,7 @@ export default function Login() {
                 navigate('/admin/dashboard', { replace: true })
             } else {
                 toast.success('Welcome back to EcoVibe')
-                navigate(location.state?.from?.pathname || '/dashboard', { replace: true })
+                navigate(safeStudentTarget, { replace: true })
             }
         } catch (err) {
             const msg = err?.message || 'Invalid credentials'
@@ -62,14 +72,40 @@ export default function Login() {
         }
     }
 
-    function fillDemoCredentials() {
+    async function handleResetPassword(e) {
+        e.preventDefault()
         setError('')
-        if (mode === 'admin') {
-            setStudentId('ADMIN')
-            setPassword('123456')
-        } else {
-            setStudentId('ECO2026')
-            setPassword('123456')
+        setSuccessMsg('')
+
+        if (!resetForm.studentId.trim() || !resetForm.email.trim() || !resetForm.newPassword) {
+            setError('Please enter your roll number, registered email, and new password.')
+            return
+        }
+        if (resetForm.newPassword.length < 6) {
+            setError('New password must be at least 6 characters.')
+            return
+        }
+
+        setLoading(true)
+        try {
+            const data = await resetPassword({
+                studentId: resetForm.studentId.trim(),
+                email: resetForm.email.trim(),
+                newPassword: resetForm.newPassword
+            })
+            const okText = data?.message || 'Password updated. Sign in with your new password.'
+            toast.success(okText)
+            setSuccessMsg(okText)
+            setStudentId(resetForm.studentId.trim())
+            setPassword('')
+            setResetForm({ studentId: '', email: '', newPassword: '' })
+            setShowReset(false)
+        } catch (err) {
+            const msg = err?.message || 'Password reset failed'
+            setError(msg)
+            toast.error(msg)
+        } finally {
+            setLoading(false)
         }
     }
 
@@ -168,39 +204,45 @@ export default function Login() {
                             fontSize: '28px', fontWeight: 700, fontFamily: 'Poppins, sans-serif',
                             color: '#1f2937', marginBottom: '8px'
                         }}>
-                            {isAdmin ? 'Admin Sign In' : 'Sign in to EcoVibe'}
+                            {showReset ? 'Reset Student Password' : isAdmin ? 'Admin Sign In' : 'Sign in to EcoVibe'}
                         </h1>
                         <p style={{ fontSize: '14px', color: '#6b7280' }}>
-                            {isAdmin ? 'Enter your administrator credentials' : 'Enter your roll number or campus email and password'}
+                            {showReset
+                                ? 'Verify your roll number and registered email to set a new password'
+                                : isAdmin
+                                    ? 'Enter your administrator credentials'
+                                    : 'Enter your roll number or campus email and password'}
                         </p>
                     </div>
 
                     {/* Student / Admin Toggle */}
-                    <div style={{
-                        display: 'flex', gap: '4px', padding: '4px',
-                        background: '#f3f4f6', borderRadius: '14px', marginBottom: '20px'
-                    }}>
-                        {[
-                            { key: 'student', icon: Users, label: 'Student' },
-                            { key: 'admin', icon: Shield, label: 'Admin' },
-                        ].map(t => (
-                            <button
-                                key={t.key}
-                                type="button"
-                                onClick={() => { setMode(t.key); setStudentId(''); setPassword(''); setError('') }}
-                                style={{
-                                    flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
-                                    padding: '12px', borderRadius: '12px', fontSize: '14px', fontWeight: 600,
-                                    border: 'none', cursor: 'pointer', transition: 'all 0.3s',
-                                    background: mode === t.key ? 'white' : 'transparent',
-                                    color: mode === t.key ? '#2e7d32' : '#9ca3af',
-                                    boxShadow: mode === t.key ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'
-                                }}
-                            >
-                                <t.icon size={16} /> {t.label}
-                            </button>
-                        ))}
-                    </div>
+                    {!showReset && (
+                        <div style={{
+                            display: 'flex', gap: '4px', padding: '4px',
+                            background: '#f3f4f6', borderRadius: '14px', marginBottom: '20px'
+                        }}>
+                            {[
+                                { key: 'student', icon: Users, label: 'Student' },
+                                { key: 'admin', icon: Shield, label: 'Admin' },
+                            ].map(t => (
+                                <button
+                                    key={t.key}
+                                    type="button"
+                                    onClick={() => { setMode(t.key); setStudentId(''); setPassword(''); setError(''); setSuccessMsg('') }}
+                                    style={{
+                                        flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                                        padding: '12px', borderRadius: '12px', fontSize: '14px', fontWeight: 600,
+                                        border: 'none', cursor: 'pointer', transition: 'all 0.3s',
+                                        background: mode === t.key ? 'white' : 'transparent',
+                                        color: mode === t.key ? '#2e7d32' : '#9ca3af',
+                                        boxShadow: mode === t.key ? '0 2px 8px rgba(0,0,0,0.08)' : 'none'
+                                    }}
+                                >
+                                    <t.icon size={16} /> {t.label}
+                                </button>
+                            ))}
+                        </div>
+                    )}
 
                     {/* Form Card */}
                     <div style={{
@@ -219,90 +261,187 @@ export default function Login() {
                             </div>
                         )}
 
-                        <form onSubmit={handleSubmit}>
-                            <div style={{ marginBottom: '20px' }}>
-                                <label style={{
-                                    display: 'block', fontSize: '13px', fontWeight: 600,
-                                    color: '#374151', marginBottom: '8px', letterSpacing: '0.3px'
-                                }}>
-                                    {isAdmin ? 'Admin ID / Email' : 'Roll Number / Email'}
-                                </label>
-                                <input
-                                    type="text"
-                                    placeholder={isAdmin ? 'e.g. ADMIN or admin@ecovibe.campus' : 'e.g. ECO2026 or student@ecovibe.campus'}
-                                    value={studentId}
-                                    onChange={e => setStudentId(e.target.value)}
-                                    autoComplete="username"
-                                    required
-                                    style={{
-                                        width: '100%', padding: '13px 16px',
-                                        border: '2px solid #e8f5e9', borderRadius: '14px',
-                                        fontSize: '15px', fontFamily: 'Poppins, sans-serif',
-                                        outline: 'none', transition: 'all 0.2s', background: 'white',
-                                        boxSizing: 'border-box'
-                                    }}
-                                />
+                        {successMsg && (
+                            <div style={{
+                                marginBottom: '18px', padding: '12px 14px', borderRadius: '12px',
+                                background: '#ecfdf5', border: '1px solid #a7f3d0',
+                                color: '#065f46', fontSize: '13px', fontWeight: 500
+                            }}>
+                                {successMsg}
                             </div>
+                        )}
 
-                            <div style={{ marginBottom: '24px' }}>
-                                <label style={{
-                                    display: 'block', fontSize: '13px', fontWeight: 600,
-                                    color: '#374151', marginBottom: '8px', letterSpacing: '0.3px'
-                                }}>Password</label>
-                                <div style={{ position: 'relative' }}>
+                        {showReset ? (
+                            <form onSubmit={handleResetPassword}>
+                                <div style={{ marginBottom: '16px' }}>
+                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>
+                                        Roll Number
+                                    </label>
                                     <input
-                                        type={showPass ? 'text' : 'password'}
-                                        placeholder="Enter your password"
-                                        value={password}
-                                        onChange={e => setPassword(e.target.value)}
-                                        autoComplete="current-password"
+                                        type="text"
+                                        placeholder="e.g. 727624bea021"
+                                        value={resetForm.studentId}
+                                        onChange={e => setResetForm(p => ({ ...p, studentId: e.target.value }))}
                                         required
                                         style={{
-                                            width: '100%', padding: '13px 48px 13px 16px',
+                                            width: '100%', padding: '13px 16px',
+                                            border: '2px solid #e8f5e9', borderRadius: '14px',
+                                            fontSize: '15px', fontFamily: 'Poppins, sans-serif',
+                                            outline: 'none', background: 'white', boxSizing: 'border-box'
+                                        }}
+                                    />
+                                </div>
+
+                                <div style={{ marginBottom: '16px' }}>
+                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>
+                                        Registered Email
+                                    </label>
+                                    <input
+                                        type="email"
+                                        placeholder="you@email.com"
+                                        value={resetForm.email}
+                                        onChange={e => setResetForm(p => ({ ...p, email: e.target.value }))}
+                                        required
+                                        style={{
+                                            width: '100%', padding: '13px 16px',
+                                            border: '2px solid #e8f5e9', borderRadius: '14px',
+                                            fontSize: '15px', fontFamily: 'Poppins, sans-serif',
+                                            outline: 'none', background: 'white', boxSizing: 'border-box'
+                                        }}
+                                    />
+                                </div>
+
+                                <div style={{ marginBottom: '22px' }}>
+                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>
+                                        New Password (min 6 characters)
+                                    </label>
+                                    <input
+                                        type="password"
+                                        placeholder="Enter a new password"
+                                        value={resetForm.newPassword}
+                                        onChange={e => setResetForm(p => ({ ...p, newPassword: e.target.value }))}
+                                        required
+                                        style={{
+                                            width: '100%', padding: '13px 16px',
+                                            border: '2px solid #e8f5e9', borderRadius: '14px',
+                                            fontSize: '15px', fontFamily: 'Poppins, sans-serif',
+                                            outline: 'none', background: 'white', boxSizing: 'border-box'
+                                        }}
+                                    />
+                                </div>
+
+                                <button type="submit" disabled={loading} style={{
+                                    width: '100%', padding: '14px 24px',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
+                                    fontSize: '15px', fontWeight: 700, borderRadius: '14px',
+                                    border: 'none', cursor: 'pointer',
+                                    background: 'linear-gradient(135deg, #22c55e, #065f46)',
+                                    color: 'white', opacity: loading ? 0.7 : 1
+                                }}>
+                                    {loading ? <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={18} />}
+                                    {loading ? 'Updating...' : 'Update Password'}
+                                </button>
+
+                                <button
+                                    type="button"
+                                    onClick={() => { setShowReset(false); setError('') }}
+                                    style={{
+                                        width: '100%', marginTop: '10px', padding: '10px',
+                                        background: 'transparent', border: 'none', color: '#059669',
+                                        fontSize: '13px', fontWeight: 600, cursor: 'pointer'
+                                    }}
+                                >
+                                    Back to Sign In
+                                </button>
+                            </form>
+                        ) : (
+                            <form onSubmit={handleSubmit}>
+                                <div style={{ marginBottom: '20px' }}>
+                                    <label style={{
+                                        display: 'block', fontSize: '13px', fontWeight: 600,
+                                        color: '#374151', marginBottom: '8px', letterSpacing: '0.3px'
+                                    }}>
+                                        {isAdmin ? 'Admin ID / Email' : 'Roll Number / Email'}
+                                    </label>
+                                    <input
+                                        type="text"
+                                        placeholder={isAdmin ? 'e.g. ADMIN or admin@ecovibe.campus' : 'e.g. ECO2026 or student@ecovibe.campus'}
+                                        value={studentId}
+                                        onChange={e => setStudentId(e.target.value)}
+                                        autoComplete="username"
+                                        required
+                                        style={{
+                                            width: '100%', padding: '13px 16px',
                                             border: '2px solid #e8f5e9', borderRadius: '14px',
                                             fontSize: '15px', fontFamily: 'Poppins, sans-serif',
                                             outline: 'none', transition: 'all 0.2s', background: 'white',
                                             boxSizing: 'border-box'
                                         }}
                                     />
-                                    <button type="button" onClick={() => setShowPass(!showPass)} style={{
-                                        position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)',
-                                        background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af',
-                                        display: 'flex', alignItems: 'center', padding: '4px'
-                                    }}>
-                                        {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
-                                    </button>
                                 </div>
-                            </div>
 
-                            <button type="submit" disabled={loading} style={{
-                                width: '100%', padding: '15px 24px',
-                                display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
-                                fontSize: '15px', fontWeight: 700, borderRadius: '14px',
-                                border: 'none', cursor: 'pointer',
-                                background: 'linear-gradient(135deg, #22c55e, #065f46)',
-                                color: 'white', boxShadow: '0 4px 16px rgba(5,150,105,0.28)',
-                                opacity: loading ? 0.7 : 1
-                            }}>
-                                {loading ? <Loader2 size={19} style={{ animation: 'spin 1s linear infinite' }} /> : isAdmin ? <Shield size={19} /> : <LogIn size={19} />}
-                                {loading ? 'Signing in...' : isAdmin ? 'Sign In as Admin' : 'Sign In'}
-                            </button>
+                                <div style={{ marginBottom: '12px' }}>
+                                    <label style={{
+                                        display: 'block', fontSize: '13px', fontWeight: 600,
+                                        color: '#374151', marginBottom: '8px', letterSpacing: '0.3px'
+                                    }}>Password</label>
+                                    <div style={{ position: 'relative' }}>
+                                        <input
+                                            type={showPass ? 'text' : 'password'}
+                                            placeholder="Enter your password"
+                                            value={password}
+                                            onChange={e => setPassword(e.target.value)}
+                                            autoComplete="current-password"
+                                            required
+                                            style={{
+                                                width: '100%', padding: '13px 48px 13px 16px',
+                                                border: '2px solid #e8f5e9', borderRadius: '14px',
+                                                fontSize: '15px', fontFamily: 'Poppins, sans-serif',
+                                                outline: 'none', transition: 'all 0.2s', background: 'white',
+                                                boxSizing: 'border-box'
+                                            }}
+                                        />
+                                        <button type="button" onClick={() => setShowPass(!showPass)} style={{
+                                            position: 'absolute', right: '14px', top: '50%', transform: 'translateY(-50%)',
+                                            background: 'none', border: 'none', cursor: 'pointer', color: '#9ca3af',
+                                            display: 'flex', alignItems: 'center', padding: '4px'
+                                        }}>
+                                            {showPass ? <EyeOff size={18} /> : <Eye size={18} />}
+                                        </button>
+                                    </div>
+                                </div>
 
-                            <button
-                                type="button"
-                                onClick={fillDemoCredentials}
-                                style={{
-                                    width: '100%', marginTop: '10px', padding: '10px 14px',
-                                    borderRadius: '12px', border: '1px solid #dbe5df',
-                                    background: '#f8fcf9', color: '#065f46',
-                                    fontSize: '12.5px', fontWeight: 600, cursor: 'pointer'
-                                }}
-                            >
-                                Fill Demo {isAdmin ? 'Admin' : 'Student'} ({isAdmin ? 'ADMIN' : 'ECO2026'} / 123456)
-                            </button>
-                        </form>
+                                {!isAdmin && (
+                                    <div style={{ textAlign: 'right', marginBottom: '20px' }}>
+                                        <button
+                                            type="button"
+                                            onClick={() => { setShowReset(true); setError(''); setSuccessMsg('') }}
+                                            style={{
+                                                background: 'none', border: 'none', color: '#059669',
+                                                fontSize: '12.5px', fontWeight: 600, cursor: 'pointer', padding: 0
+                                            }}
+                                        >
+                                            Forgot password?
+                                        </button>
+                                    </div>
+                                )}
 
-                        {!isAdmin && (
+                                <button type="submit" disabled={loading} style={{
+                                    width: '100%', padding: '15px 24px', marginTop: isAdmin ? '12px' : 0,
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '10px',
+                                    fontSize: '15px', fontWeight: 700, borderRadius: '14px',
+                                    border: 'none', cursor: 'pointer',
+                                    background: 'linear-gradient(135deg, #22c55e, #065f46)',
+                                    color: 'white', boxShadow: '0 4px 16px rgba(5,150,105,0.28)',
+                                    opacity: loading ? 0.7 : 1
+                                }}>
+                                    {loading ? <Loader2 size={19} style={{ animation: 'spin 1s linear infinite' }} /> : isAdmin ? <Shield size={19} /> : <LogIn size={19} />}
+                                    {loading ? 'Signing in...' : isAdmin ? 'Sign In as Admin' : 'Sign In'}
+                                </button>
+                            </form>
+                        )}
+
+                        {!isAdmin && !showReset && (
                             <div style={{
                                 textAlign: 'center', marginTop: '24px', paddingTop: '20px',
                                 borderTop: '1px solid #f0f0f0'

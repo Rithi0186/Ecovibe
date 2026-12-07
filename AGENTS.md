@@ -2,25 +2,20 @@
 
 ## Architecture Overview
 
-EcoVibe 2.0 is built with:
-- **Frontend**: React 19 + Vite + Tailwind CSS + Lucide Icons + Recharts
-- **Backend**: Spring Boot 3 + Java 17 + Spring Data JPA + H2 / PostgreSQL + Spring Web REST API
-- **Direct Access**: Authentication requirements have been bypassed so all campus sustainability features (Dashboard, CO2 Tracking, GreenSwap, Waste Reporting, Eco Drives, Social Feed, Challenges, Rewards, Profile, Admin) are immediately accessible.
+EcoVibe 2.0 is a full-stack campus sustainability web application built with:
+- **Frontend**: React 19 + Vite + Tailwind CSS + Lucide Icons + Recharts + `jsQR`
+- **Backend**: Spring Boot 3 + Java 17 + Spring Data JPA + MySQL + Spring Web REST API
+- **Authentication & Routes**: Salted SHA-256 authentication (`/api/auth/signup`, `/api/auth/login`, `/api/auth/reset-password`, `/api/auth/me`) protecting student routes (`/dashboard`, `/greenswap`, `/eco-drives`, `/challenges`, `/rewards`, `/feed`, `/complaints`, `/profile`) and admin routes (`/admin/dashboard`), with a browser-local fallback store when deployed statically without a live backend.
 
 ## Backend Endpoints (`/api/...`)
 
-- `/api/profiles` - Student and Admin profiles
-- `/api/co2-logs` - Carbon footprint activity logs
-- `/api/marketplace-listings` - GreenSwap marketplace items
-- `/api/swap-requests` - Item swap / purchase requests
-- `/api/waste-reports` - Campus issue / waste / lab equipment reports
-- `/api/eco-drives` - Campus sustainability events & cleanup drives
-- `/api/drive-participations` - Event RSVP & participation records
-- `/api/posts` - Community feed posts, likes, and comments
-- `/api/challenges` - Daily and weekly eco challenges
-- `/api/challenge-completions` - Challenge submissions and status
-- `/api/rewards` - Eco rewards and coupons
-- `/api/redemptions` - Redeemed rewards and QR codes
+- `/api/auth/*` - Signup, Login, Password Reset, and Session Check (`AuthController`)
+- `/api/profiles` & `/api/profiles/reset-leaderboard` - Student and Admin profiles & leaderboard reset
+- `/api/marketplace-listings` & `/api/swap-requests` - GreenSwap marketplace items and swap requests
+- `/api/waste-reports` - Campus waste, maintenance, WiFi, and lab equipment reports
+- `/api/eco-drives` & `/api/drive-participations` - Campus sustainability events and QR attendance
+- `/api/posts`, `/api/post-likes`, `/api/post-comments`, `/api/post-poll-votes` - Community polls, proposals, upvotes, comments, and photo updates
+- `/api/challenges` & `/api/challenge-completions` - Daily/weekly eco challenges and photo proof approvals
+- `/api/rewards` & `/api/redemptions` - EcoPoints rewards and scannable QR vouchers
 - `/api/badges` & `/api/user-badges` - Gamification badges
-- `/api/campus-points` - Map locations and campus points
-- `/api/upload` - Photo & file upload endpoint
+- `/api/upload` - Multipart photo upload endpoint

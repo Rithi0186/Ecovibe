@@ -11,6 +11,75 @@ const STORAGE_KEY_USER = 'ecovibe_active_user'
 const STORAGE_KEY_PROFILE = 'ecovibe_active_profile'
 const STORAGE_KEY_TOKEN = 'ecovibe_auth_token'
 const STORAGE_KEY_ADMIN = 'ecovibe_admin_auth'
+const STORAGE_KEY_LOCAL_CREDENTIALS = 'ecovibe_local_credentials'
+
+const DEFAULT_FALLBACK_PROFILES = [
+    {
+        id: 'student-eco-001',
+        student_id: 'ECO2026',
+        name: 'Eco Student',
+        contact_email: 'student@ecovibe.campus',
+        department: 'Environmental Science',
+        year: 3,
+        eco_points: 0,
+        streak: 0,
+        role: 'student',
+        created_at: '2026-12-05T17:44:45.602Z'
+    },
+    {
+        id: 'admin-001',
+        student_id: 'ADMIN',
+        name: 'Campus Admin',
+        contact_email: 'admin@ecovibe.campus',
+        department: 'Sustainability Office',
+        year: 4,
+        eco_points: 0,
+        streak: 0,
+        role: 'admin',
+        created_at: '2026-12-05T17:44:45.602Z'
+    }
+]
+
+function getLocalProfiles() {
+    try {
+        const saved = localStorage.getItem('ecovibe_db_profiles')
+        if (saved) {
+            const parsed = JSON.parse(saved)
+            if (Array.isArray(parsed) && parsed.length > 0) return parsed
+        }
+    } catch {
+        // Ignore parse error
+    }
+    localStorage.setItem('ecovibe_db_profiles', JSON.stringify(DEFAULT_FALLBACK_PROFILES))
+    return [...DEFAULT_FALLBACK_PROFILES]
+}
+
+function saveLocalProfiles(profiles) {
+    localStorage.setItem('ecovibe_db_profiles', JSON.stringify(profiles))
+}
+
+function getLocalCredentials() {
+    const defaults = {
+        'student-eco-001': '123456',
+        'admin-001': '123456'
+    }
+    try {
+        const saved = localStorage.getItem(STORAGE_KEY_LOCAL_CREDENTIALS)
+        if (saved) {
+            return { ...defaults, ...JSON.parse(saved) }
+        }
+    } catch {
+        // Ignore parse error
+    }
+    localStorage.setItem(STORAGE_KEY_LOCAL_CREDENTIALS, JSON.stringify(defaults))
+    return defaults
+}
+
+function saveLocalCredential(userId, password) {
+    const creds = getLocalCredentials()
+    creds[userId] = password
+    localStorage.setItem(STORAGE_KEY_LOCAL_CREDENTIALS, JSON.stringify(creds))
+}
 
 function readStoredSession() {
     try {
@@ -29,6 +98,27 @@ function readStoredSession() {
         }
     } catch {
         return { user: null, profile: null, token: null, isAdminAuth: false }
+    }
+}
+
+async function callAuthBackend(path, options = {}) {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 3500)
+    try {
+        const res = await fetch(`${API_BASE}${path}`, {
+            ...options,
+            signal: controller.signal
+        })
+        clearTimeout(timeout)
+        const contentType = res.headers.get('content-type') || ''
+        if (!contentType.includes('application/json')) {
+            return { backendReachable: false }
+        }
+        const data = await res.json().catch(() => ({}))
+        return { backendReachable: true, res, data }
+    } catch {
+        clearTimeout(timeout)
+        return { backendReachable: false }
     }
 }
 
@@ -64,22 +154,16 @@ export function AuthProvider({ children }) {
     useEffect(() => {
         let isMounted = true
         async function syncProfile() {
-            if (!user?.id || !token) return
-            try {
-                const res = await fetch(`${API_BASE}/auth/me?user_id=${encodeURIComponent(user.id)}`)
-                if (res.status === 404 || res.status === 401) {
-                    if (isMounted) persistSession(null, null, null, false)
-                    return
-                }
-                if (res.ok) {
-                    const remoteProfile = await res.json()
-                    if (remoteProfile && isMounted) {
-                        setProfile(remoteProfile)
-                        localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(remoteProfile))
-                    }
-                }
-            } catch {
-                // Backend temporarily unreachable; retain cached authenticated session
+            if (!user?.id || !token || String(token).startsWith('local-')) return
+            const result = await callAuthBackend(`/auth/me?user_id=${encodeURIComponent(user.id)}`)
+            if (!result.backendReachable) return
+            if (result.res.status === 404 || result.res.status === 401) {
+                if (isMounted) persistSession(null, null, null, false)
+                return
+            }
+            if (result.res.ok && result.data && isMounted) {
+                setProfile(result.data)
+                localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(result.data))
             }
         }
         syncProfile()
@@ -89,24 +173,66 @@ export function AuthProvider({ children }) {
     async function signUp({ studentId, email, name, department, year, password }) {
         setLoading(true)
         try {
-            const res = await fetch(`${API_BASE}/auth/signup`, {
+            const cleanStudentId = (studentId || '').trim()
+            const cleanEmail = (email || '').trim().toLowerCase()
+            const cleanName = (name || '').trim()
+
+            const result = await callAuthBackend('/auth/signup', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
-                    student_id: studentId,
-                    email,
-                    name,
+                    student_id: cleanStudentId,
+                    email: cleanEmail,
+                    name: cleanName,
                     department,
                     year: Number(year) || 1,
                     password
                 })
             })
-            const data = await res.json().catch(() => ({}))
-            if (!res.ok) {
-                throw new Error(data.error || 'Could not create account')
+
+            if (result.backendReachable) {
+                if (!result.res.ok) {
+                    throw new Error(result.data.error || 'Could not create account')
+                }
+                persistSession(result.data.user, result.data.profile, result.data.token, false)
+                return result.data
             }
-            persistSession(data.user, data.profile, data.token, false)
-            return data
+
+            // Static/Vercel fallback auth store
+            if (!cleanStudentId || !cleanName || !cleanEmail || !password) {
+                throw new Error('Roll number, name, email, and password are required')
+            }
+            if (password.length < 6) {
+                throw new Error('Password must be at least 6 characters')
+            }
+            const profiles = getLocalProfiles()
+            if (profiles.some(p => (p.student_id || '').toLowerCase() === cleanStudentId.toLowerCase())) {
+                throw new Error('An account with this roll number already exists')
+            }
+            if (profiles.some(p => (p.contact_email || '').toLowerCase() === cleanEmail)) {
+                throw new Error('An account with this email already exists')
+            }
+
+            const newId = `student-${cleanStudentId.toLowerCase().replace(/[^a-z0-9]/g, '')}`
+            const newProfile = {
+                id: newId,
+                student_id: cleanStudentId,
+                name: cleanName,
+                contact_email: cleanEmail,
+                department: department || 'Environmental Science',
+                year: Number(year) || 1,
+                eco_points: 10,
+                streak: 1,
+                role: 'student',
+                created_at: new Date().toISOString()
+            }
+            saveLocalProfiles([newProfile, ...profiles])
+            saveLocalCredential(newId, password)
+
+            const localUser = { id: newId, email: cleanEmail, name: cleanName, role: 'student' }
+            const localToken = `local-${Date.now()}`
+            persistSession(localUser, newProfile, localToken, false)
+            return { user: localUser, profile: newProfile, token: localToken }
         } finally {
             setLoading(false)
         }
@@ -116,7 +242,7 @@ export function AuthProvider({ children }) {
         setLoading(true)
         try {
             const resolvedIdentifier = (identifier ?? studentId ?? '').trim()
-            const res = await fetch(`${API_BASE}/auth/login`, {
+            const result = await callAuthBackend('/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
@@ -125,13 +251,96 @@ export function AuthProvider({ children }) {
                     mode
                 })
             })
-            const data = await res.json().catch(() => ({}))
-            if (!res.ok) {
-                throw new Error(data.error || 'Invalid credentials')
+
+            if (result.backendReachable) {
+                if (!result.res.ok) {
+                    throw new Error(result.data.error || 'Invalid credentials')
+                }
+                const adminFlag = mode === 'admin' || result.data.profile?.role === 'admin'
+                persistSession(result.data.user, result.data.profile, result.data.token, adminFlag)
+                return result.data
             }
-            const adminFlag = mode === 'admin' || data.profile?.role === 'admin'
-            persistSession(data.user, data.profile, data.token, adminFlag)
-            return data
+
+            // Static/Vercel fallback auth store
+            if (!resolvedIdentifier || !password) {
+                throw new Error('Please enter both your ID/email and password')
+            }
+            const profiles = getLocalProfiles()
+            const creds = getLocalCredentials()
+            const needle = resolvedIdentifier.toLowerCase()
+
+            let matched = profiles.find(p =>
+                (p.student_id || '').toLowerCase() === needle ||
+                (p.contact_email || '').toLowerCase() === needle
+            )
+            if (!matched && mode === 'admin' && needle === 'mcet') {
+                matched = profiles.find(p => p.id === 'admin-001')
+            }
+            if (!matched) {
+                throw new Error('Invalid credentials')
+            }
+            if (mode === 'admin' && (matched.role || '').toLowerCase() !== 'admin') {
+                throw new Error('This account does not have admin privileges')
+            }
+            if (creds[matched.id] !== password) {
+                throw new Error('Invalid credentials')
+            }
+
+            const localUser = {
+                id: matched.id,
+                email: matched.contact_email,
+                name: matched.name,
+                role: matched.role
+            }
+            const adminFlag = mode === 'admin' || matched.role === 'admin'
+            const localToken = `local-${Date.now()}`
+            persistSession(localUser, matched, localToken, adminFlag)
+            return { user: localUser, profile: matched, token: localToken }
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    async function resetPassword({ studentId, email, newPassword }) {
+        setLoading(true)
+        try {
+            const cleanId = (studentId || '').trim()
+            const cleanEmail = (email || '').trim().toLowerCase()
+
+            const result = await callAuthBackend('/auth/reset-password', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    student_id: cleanId,
+                    email: cleanEmail,
+                    new_password: newPassword
+                })
+            })
+
+            if (result.backendReachable) {
+                if (!result.res.ok) {
+                    throw new Error(result.data.error || 'Could not reset password')
+                }
+                return result.data
+            }
+
+            // Static/Vercel fallback password reset
+            if (!cleanId || !cleanEmail || !newPassword) {
+                throw new Error('Roll number, registered email, and new password are required')
+            }
+            if (newPassword.length < 6) {
+                throw new Error('New password must be at least 6 characters')
+            }
+            const profiles = getLocalProfiles()
+            const matched = profiles.find(p => (p.student_id || '').toLowerCase() === cleanId.toLowerCase())
+            if (!matched) {
+                throw new Error('No student account found with that roll number')
+            }
+            if ((matched.contact_email || '').toLowerCase() !== cleanEmail) {
+                throw new Error('Email does not match the registered roll number')
+            }
+            saveLocalCredential(matched.id, newPassword)
+            return { message: 'Password updated. You can now sign in with your new password.' }
         } finally {
             setLoading(false)
         }
@@ -173,6 +382,7 @@ export function AuthProvider({ children }) {
         connectionError: false,
         signUp,
         signIn,
+        resetPassword,
         signOut,
         updateProfile,
         fetchProfile: async () => {

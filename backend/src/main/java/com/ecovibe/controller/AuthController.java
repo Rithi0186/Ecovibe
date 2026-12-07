@@ -111,6 +111,35 @@ public class AuthController {
                 .orElseGet(() -> ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "User not found")));
     }
 
+    @PostMapping("/reset-password")
+    public ResponseEntity<?> resetPassword(@RequestBody Map<String, Object> body) {
+        String studentId = stringVal(body.get("student_id")).trim();
+        String email = stringVal(body.get("email")).trim().toLowerCase();
+        String newPassword = stringVal(body.get("new_password"));
+
+        if (studentId.isEmpty() || email.isEmpty() || newPassword.isEmpty()) {
+            return ResponseEntity.badRequest().body(Map.of("error", "Roll number, registered email, and new password are required"));
+        }
+        if (newPassword.length() < 6) {
+            return ResponseEntity.badRequest().body(Map.of("error", "New password must be at least 6 characters"));
+        }
+
+        Optional<Profile> found = profileRepository.findByStudentIdIgnoreCase(studentId);
+        if (found.isEmpty()) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "No student account found with that roll number"));
+        }
+
+        Profile profile = found.get();
+        String storedEmail = profile.getContactEmail() == null ? "" : profile.getContactEmail().trim().toLowerCase();
+        if (!storedEmail.equals(email)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of("error", "Email does not match the registered roll number"));
+        }
+
+        profile.setPasswordHash(PasswordUtil.hash(newPassword));
+        profileRepository.save(profile);
+        return ResponseEntity.ok(Map.of("message", "Password updated. You can now sign in with your new password."));
+    }
+
     private Map<String, Object> buildAuthPayload(Profile profile) {
         Map<String, Object> user = new HashMap<>();
         user.put("id", profile.getId());

@@ -295,7 +295,7 @@ export default function EcoDrives() {
                 await updateProfile({ eco_points: newPoints })
             }
 
-            toast.success(`You've joined "${scannedDrive.title}"! Earned +${scannedDrive.points} EcoPoints! 🌿`)
+            toast.success(`You've joined "${scannedDrive.title}"! Earned +${scannedDrive.points} EcoPoints`)
             closeScannerModal()
             await loadData()
         } catch {

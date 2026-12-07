@@ -208,7 +208,7 @@ public class DataInitializer implements CommandLineRunner {
             p1.setPostType("story");
             p1.setLocation("Campus Quad");
             p1.setContent("Cycled to campus with three hostel friends today instead of taking autos! Let's make Bike Fridays a weekly habit.");
-            p1.setTags("🚲 Cycling, 🌍 Climate Action");
+            p1.setTags("Cycling, Climate Action");
             p1.setPointsAwarded(5);
 
             Post p2 = new Post();
@@ -217,7 +217,7 @@ public class DataInitializer implements CommandLineRunner {
             p2.setPostType("tip");
             p2.setLocation("Hostel Block");
             p2.setContent("Pro tip: Keep a steel bottle and cloth tote in your backpack — makes skipping single-use cups at the canteen effortless!");
-            p2.setTags("♻️ Zero Plastic, 📦 Reuse");
+            p2.setTags("Zero Plastic, Reuse");
             p2.setPointsAwarded(5);
 
             postRepository.saveAll(List.of(p1, p2));

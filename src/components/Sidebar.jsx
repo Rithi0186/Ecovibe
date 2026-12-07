@@ -1,7 +1,7 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import {
-    LayoutDashboard, Recycle, Users, Trophy, Gift, User,
+    LayoutDashboard, Recycle, Users, Gift, User,
     Trash2, Globe, ShieldCheck
 } from 'lucide-react'
 
@@ -9,7 +9,6 @@ const NAV_ITEMS = [
     { to: '/dashboard', icon: LayoutDashboard, label: 'Home' },
     { to: '/greenswap', icon: Recycle, label: 'GreenSwap' },
     { to: '/eco-drives', icon: Globe, label: 'Eco Drives' },
-    { to: '/challenges', icon: Trophy, label: 'Challenges' },
     { to: '/rewards', icon: Gift, label: 'Rewards' },
     { to: '/feed', icon: Users, label: 'Community' },
     { to: '/complaints', icon: Trash2, label: 'Complaints' },

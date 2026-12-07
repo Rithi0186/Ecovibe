@@ -111,7 +111,7 @@ export default function Signup() {
                         fontSize: '38px', fontWeight: 700, color: 'white',
                         fontFamily: 'Poppins, sans-serif', lineHeight: 1.3, marginBottom: '20px'
                     }}>
-                        Start your green<br />campus journey 🌱
+                        Start your green<br />campus journey
                     </h2>
                     <p style={{ fontSize: '16px', color: 'rgba(255,255,255,0.7)', lineHeight: 1.7, maxWidth: '380px' }}>
                         Join the movement. Track emissions, earn rewards, and make your campus more sustainable.

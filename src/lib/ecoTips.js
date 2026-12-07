@@ -5,47 +5,47 @@
 
 const TIPS_DATABASE = {
     highTransport: [
-        "🚶 Try walking for distances under 2 km — you'll save CO2 and earn more EcoPoints!",
-        "🚲 Campus cycling is a great way to cut transport emissions by 80%.",
-        "🚌 Group errands together to reduce the number of trips you take.",
-        "🤝 Start a carpool group with classmates who live nearby!",
+        "Try walking for campus distances under 2 km to earn bonus EcoPoints.",
+        "Campus cycling is a quick way to keep daily commutes green.",
+        "Group campus errands together to cut down extra trips.",
+        "Start a carpool group with classmates who live nearby.",
     ],
     highFood: [
-        "🥗 Try 'Meatless Mondays' — even one veg day/week cuts food emissions by 15%.",
-        "🌱 Campus salad bars are delicious AND have 70% less carbon footprint than non-veg options.",
-        "🍽️ Cook in batches to reduce per-meal energy usage and food waste.",
+        "Try Meatless Mondays at the campus dining hall once a week.",
+        "Bring your own reusable steel container or bottle to the canteen.",
+        "Cook or share meals in batches to reduce food and packaging waste.",
     ],
     highElectricity: [
-        "💡 Switch off lights when leaving your room — saves 0.02 kg CO2 per hour.",
-        "🔋 Use your laptop on battery mode sometimes to reduce power draw.",
-        "❄️ In moderate weather, skip the AC and open a window instead.",
-        "📱 Unplug chargers when not in use — phantom power adds up!",
+        "Switch off room and lab lights before heading out.",
+        "Use battery-saver mode on your laptop when studying in the library.",
+        "In mild weather, open windows instead of running the AC.",
+        "Unplug chargers once your devices finish charging.",
     ],
     lowWaste: [
-        "♻️ Set up a recycling corner in your room — it takes 30 seconds to sort!",
-        "🌿 Start composting food scraps — many campuses have compost bins.",
-        "📦 Reuse packaging and bring your own bags to the campus store.",
+        "Keep separate dry and wet waste bins in your hostel room.",
+        "Compost food scraps at campus composting drop points.",
+        "Reuse shipping boxes and carry a cloth bag to the campus store.",
     ],
     general: [
-        "🌍 Every small action counts! Your daily choices create ripple effects.",
-        "📊 Check your CO2 dashboard weekly to spot trends and improve.",
-        "🏆 Complete daily challenges to earn bonus EcoPoints!",
-        "🤝 Share your sustainability wins on the feed to inspire others.",
-        "🎯 Set a personal CO2 reduction goal for this month.",
-        "💚 Explore GreenSwap — reuse is the greenest option!",
+        "Every small sustainability habit adds up across the campus community.",
+        "Vote on active campus sustainability polls in the Community Feed.",
+        "Join campus drives and vote on polls to earn EcoPoints.",
+        "Share your sustainability updates on the feed to inspire peers.",
+        "Join an upcoming Eco Drive by scanning the check-in QR code.",
+        "Check GreenSwap before buying new textbooks or supplies.",
     ],
 }
 
 /**
- * Generate personalized tips based on recent CO2 logs
- * @param {Array} recentLogs - Last 7 days of co2_logs
+ * Generate personalized tips based on recent activity logs
+ * @param {Array} recentLogs - Recent activity entries
  * @returns {Array<string>} - 3 personalized tip strings
  */
 export function generateEcoTips(recentLogs = []) {
     const tips = []
 
     if (!recentLogs || recentLogs.length === 0) {
-        tips.push("📝 Start logging your daily activities to get personalized eco-tips!")
+        tips.push("Start participating in eco drives and campus polls to unlock tailored eco-tips.")
         tips.push(TIPS_DATABASE.general[0])
         tips.push(TIPS_DATABASE.general[4])
         return tips

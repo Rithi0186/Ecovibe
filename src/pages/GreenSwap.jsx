@@ -261,7 +261,7 @@ export default function GreenSwap() {
 
             if (editingListing) {
                 await db.update('marketplace_listings', editingListing.id, payload)
-                toast.success('Listing updated! ✨')
+                toast.success('Listing updated')
             } else {
                 await db.insert('marketplace_listings', {
                     ...payload,
@@ -269,7 +269,7 @@ export default function GreenSwap() {
                     student_id: profile?.student_id,
                     status: 'active',
                 })
-                toast.success('Listing created! 🎉')
+                toast.success('Listing created')
             }
 
             closeFormModal()
@@ -322,12 +322,12 @@ export default function GreenSwap() {
         }
         setRequesting(true)
         try {
-            const message = `📋 Buyer Details:\n• Name: ${buyerForm.name.trim()}\n• Roll No: ${buyerForm.rollNo.trim()}\n• Pickup Point: ${buyerForm.pickupPoint}\n\nInterested in: "${requestModal.title}"`
+            const message = `Buyer Details:\n• Name: ${buyerForm.name.trim()}\n• Roll No: ${buyerForm.rollNo.trim()}\n• Pickup Point: ${buyerForm.pickupPoint}\n\nInterested in: "${requestModal.title}"`
             await db.insert('swap_requests', {
                 listing_id: requestModal.id, buyer_id: user.id, seller_id: requestModal.user_id,
                 message, status: 'pending',
             })
-            toast.success('Request sent with your details! The seller will be notified. 📬')
+            toast.success('Request sent with your details! The seller will be notified.')
             setRequestModal(null)
             await loadListings()
         } catch (err) {
@@ -459,7 +459,7 @@ export default function GreenSwap() {
             {pendingRequests.length > 0 && (
                 <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: '16px', padding: '20px' }}>
                     <p style={{ fontSize: '15px', fontWeight: 700, color: '#92400e', marginBottom: '12px' }}>
-                        📬 You have {pendingRequests.length} pending request(s)
+                        You have {pendingRequests.length} pending request(s)
                     </p>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         {pendingRequests.map(r => {
@@ -473,11 +473,11 @@ export default function GreenSwap() {
                                 <div key={r.id} style={{ background: 'white', borderRadius: '12px', padding: '16px', border: '1px solid #fef3c7' }}>
                                     <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap' }}>
                                         <div style={{ flex: 1, minWidth: '200px' }}>
-                                            <p style={{ fontSize: '15px', fontWeight: 600, color: '#1f2937', marginBottom: '8px' }}>🛒 {itemName || 'Item Request'}</p>
+                                            <p style={{ fontSize: '15px', fontWeight: 600, color: '#1f2937', marginBottom: '8px' }}>{itemName || 'Item Request'}</p>
                                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px', fontSize: '13px' }}>
-                                                <span style={{ color: '#6b7280' }}>👤 <strong>{buyerName}</strong></span>
-                                                <span style={{ color: '#6b7280' }}>🎓 {buyerRoll}</span>
-                                                <span style={{ color: '#6b7280', gridColumn: '1 / -1' }}>📍 Pickup: <strong>{pickupPoint}</strong></span>
+                                                <span style={{ color: '#6b7280' }}>Buyer: <strong>{buyerName}</strong></span>
+                                                <span style={{ color: '#6b7280' }}>Roll No: {buyerRoll}</span>
+                                                <span style={{ color: '#6b7280', gridColumn: '1 / -1' }}>Pickup: <strong>{pickupPoint}</strong></span>
                                             </div>
                                         </div>
                                         <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
@@ -485,12 +485,12 @@ export default function GreenSwap() {
                                                 padding: '8px 16px', background: '#22c55e', color: 'white',
                                                 borderRadius: '10px', fontSize: '13px', fontWeight: 600,
                                                 border: 'none', cursor: 'pointer'
-                                            }}>✓ Accept</button>
+                                            }}>Accept</button>
                                             <button onClick={() => handleRequestAction(r.id, 'rejected')} style={{
                                                 padding: '8px 16px', background: '#fee2e2', color: '#dc2626',
                                                 borderRadius: '10px', fontSize: '13px', fontWeight: 600,
                                                 border: 'none', cursor: 'pointer'
-                                            }}>✕ Reject</button>
+                                            }}>Reject</button>
                                         </div>
                                     </div>
                                 </div>
@@ -582,13 +582,13 @@ export default function GreenSwap() {
                                             <span style={{
                                                 padding: '4px 8px', borderRadius: '8px', fontSize: '11px', fontWeight: 600,
                                                 background: 'rgba(0,0,0,0.6)', color: 'white'
-                                            }}>📷 {imageCount}</span>
+                                            }}>{imageCount} photos</span>
                                         )}
                                         {requested && !isSold && (
                                             <span style={{
                                                 padding: '4px 10px', borderRadius: '8px', fontSize: '11px', fontWeight: 700,
                                                 background: '#fef3c7', color: '#b45309', border: '1px solid #fde68a'
-                                            }}>⏳ Requested</span>
+                                            }}>Requested</span>
                                         )}
                                     </div>
                                 </div>
@@ -772,7 +772,7 @@ export default function GreenSwap() {
                         )}
 
                         <div style={{ padding: '12px', background: '#ecfdf5', borderRadius: '12px', fontSize: '14px', border: '1px solid #bbf7d0' }}>
-                            <p style={{ color: '#166534', fontWeight: 600 }}>🤝 In-Campus Handover · Cash / Swap on Meetup</p>
+                            <p style={{ color: '#166534', fontWeight: 600 }}>In-Campus Handover · Cash / Swap on Meetup</p>
                             <p style={{ color: '#15803d', fontSize: '12px', marginTop: '2px' }}>Meet safely at an official campus pickup point.</p>
                         </div>
 

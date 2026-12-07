@@ -43,14 +43,6 @@ const INITIAL_FALLBACK_STORE = {
         { id: '4', name: 'Main Gate', description: 'Primary entrance', lat: 12.9708, lng: 77.5940, map_x: 15, map_y: 50, icon: 'door-open' },
         { id: '5', name: 'Hostel Complex', description: 'Residential area', lat: 12.9724, lng: 77.5954, map_x: 75, map_y: 35, icon: 'home' }
     ],
-    challenges: [
-        { id: 'c1', title: 'Walk to Class', description: 'Walk instead of motorized transport', frequency: 'daily', points: 15, icon: 'footprints', active: true },
-        { id: 'c2', title: 'Meatless Monday', description: 'Have vegetarian meals today', frequency: 'daily', points: 20, icon: 'salad', active: true },
-        { id: 'c3', title: 'Recycle Right', description: 'Properly recycle 3 items', frequency: 'daily', points: 10, icon: 'recycle', active: true },
-        { id: 'c4', title: 'Power Down', description: 'Reduce screen time by 2 hours', frequency: 'daily', points: 10, icon: 'battery-low', active: true },
-        { id: 'c5', title: 'Green Commute Week', description: 'Use walking or cycling for 5 days', frequency: 'weekly', points: 75, icon: 'bike', active: true },
-        { id: 'c6', title: 'Zero Waste Challenge', description: 'Produce no non-recyclable waste for 1 week', frequency: 'weekly', points: 100, icon: 'leaf', active: true }
-    ],
     rewards: [
         { id: 'r1', title: 'Canteen 10% Off', description: '10% discount on your next canteen meal', points_cost: 100, vendor: 'Campus Canteen', icon: 'utensils', active: true },
         { id: 'r2', title: 'Free Coffee', description: 'One free coffee at the campus café', points_cost: 50, vendor: 'Campus Café', icon: 'coffee', active: true },
@@ -62,7 +54,7 @@ const INITIAL_FALLBACK_STORE = {
     ],
     badges: [
         { id: 'b1', name: 'First Steps', description: 'Completed your first campus sustainability activity', icon: 'footprints', requirement: 'first_action' },
-        { id: 'b2', name: 'Eco Warrior', description: 'Completed 10 challenges', icon: 'shield', requirement: '10_challenges' },
+        { id: 'b2', name: 'Eco Warrior', description: 'Joined 5 campus eco drives', icon: 'shield', requirement: '5_drives' },
         { id: 'b3', name: 'Green Trader', description: 'Made your first swap on GreenSwap', icon: 'repeat', requirement: 'first_swap' },
         { id: 'b4', name: 'Social Butterfly', description: 'Created 5 posts on the feed', icon: 'message-circle', requirement: '5_posts' },
         { id: 'b5', name: 'Point Master', description: 'Earned 500 EcoPoints', icon: 'star', requirement: '500_points' },
@@ -132,7 +124,6 @@ const INITIAL_FALLBACK_STORE = {
     swap_requests: [],
     waste_reports: [],
     drive_participation: [],
-    challenge_completions: [],
     redemptions: [],
     user_badges: []
 }

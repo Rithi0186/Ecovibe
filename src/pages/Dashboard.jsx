@@ -9,7 +9,7 @@ import {
     ResponsiveContainer
 } from 'recharts'
 import {
-    ShoppingBag, MessageSquare, AlertTriangle, CheckCircle2, QrCode, Gift, Recycle,
+    ShoppingBag, MessageSquare, AlertTriangle, QrCode, Gift, Recycle,
     ChevronRight, ArrowUpRight, Lightbulb
 } from 'lucide-react'
 
@@ -43,12 +43,11 @@ export default function Dashboard() {
             const rangeDays = chartRange === 'week' ? 7 : chartRange === 'month' ? 30 : 90
             const rangeStart = new Date(now.getTime() - rangeDays * 86400000).toISOString()
 
-            const [leadersRaw, posts, reports, listings, completions, participations] = await Promise.all([
+            const [leadersRaw, posts, reports, listings, participations] = await Promise.all([
                 db.getAll('profiles').catch(() => []),
                 db.query('posts', { user_id: user?.id }).catch(() => []),
                 db.query('waste_reports', { user_id: user?.id }).catch(() => []),
                 db.query('marketplace_listings', { user_id: user?.id }).catch(() => []),
-                db.query('challenge_completions', { user_id: user?.id }).catch(() => []),
                 db.query('drive_participation', { user_id: user?.id }).catch(() => [])
             ])
 
@@ -56,12 +55,10 @@ export default function Dashboard() {
             const safePosts = posts || []
             const safeReports = reports || []
             const safeListings = listings || []
-            const safeCompletions = completions || []
             const safeDrives = participations || []
 
-            const totalCats = safeCompletions.length + safeDrives.length + safeListings.length + safePosts.length + safeReports.length
+            const totalCats = safeDrives.length + safeListings.length + safePosts.length + safeReports.length
             const breakdown = [
-                { name: 'Challenges', value: safeCompletions.length },
                 { name: 'Eco Drives', value: safeDrives.length },
                 { name: 'GreenSwap', value: safeListings.length },
                 { name: 'Community', value: safePosts.length },
@@ -78,7 +75,6 @@ export default function Dashboard() {
                 ...safePosts.map(p => p.created_at),
                 ...safeReports.map(r => r.created_at),
                 ...safeListings.map(l => l.created_at),
-                ...safeCompletions.map(c => c.completed_at || c.created_at),
                 ...safeDrives.map(d => d.joined_at || d.created_at)
             ].filter(Boolean)
 
@@ -141,25 +137,14 @@ export default function Dashboard() {
                 points: 0,
                 Icon: ShoppingBag
             }))
-            const formattedCompletions = safeCompletions.map(c => ({
-                ...c,
-                created_at: c.completed_at || c.created_at,
-                act_type: 'challenge',
-                tone: 'purple',
-                title: 'Challenge Submission',
-                subtitle: `Status: ${c.status || 'pending'}`,
-                points: 0,
-                Icon: CheckCircle2
-            }))
 
-            const recent = [...formattedPosts, ...formattedReports, ...formattedListings, ...formattedCompletions]
+            const recent = [...formattedPosts, ...formattedReports, ...formattedListings]
                 .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
                 .slice(0, 5)
             setRecentActivity(recent)
 
             setStats({
                 totalActions: allUserEvents.length,
-                challengesDone: safeCompletions.filter(c => c.status === 'approved' || !c.status).length,
                 drivesJoined: safeDrives.length,
                 listingsCount: safeListings.length
             })
@@ -255,7 +240,7 @@ export default function Dashboard() {
                             background: 'rgba(52, 211, 153, 0.18)', color: '#6ee7b7',
                             fontSize: '12px', fontWeight: 600
                         }}>
-                            ↑ {stats?.challengesDone || 0} challenges · {stats?.drivesJoined || 0} drives joined
+                            {stats?.drivesJoined || 0} drives joined · {stats?.listingsCount || 0} listings
                         </div>
                     </div>
 
@@ -291,14 +276,14 @@ export default function Dashboard() {
                         <span style={{ fontSize: '13px', fontWeight: 600, color: '#d1fae5' }}>Monthly Campus Goal</span>
                         <button
                             type="button"
-                            onClick={() => navigate('/challenges')}
+                            onClick={() => navigate('/eco-drives')}
                             style={{
                                 padding: '4px 12px', borderRadius: '999px',
                                 background: 'rgba(255,255,255,0.16)', border: '1px solid rgba(255,255,255,0.2)',
                                 color: 'white', fontSize: '11px', fontWeight: 600, cursor: 'pointer'
                             }}
                         >
-                            View Goals
+                            View Drives
                         </button>
                     </div>
 
@@ -448,7 +433,7 @@ export default function Dashboard() {
                             </div>
                         ) : (
                             <div style={{ padding: '24px 0', textAlign: 'center', color: '#94a3b8', fontSize: '13px' }}>
-                                Complete challenges, swap items, or join drives to see your activity breakdown.
+                                Swap items, join eco drives, or share community posts to see your activity breakdown.
                             </div>
                         )}
                     </div>

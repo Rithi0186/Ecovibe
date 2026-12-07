@@ -4,7 +4,7 @@ import { ArrowRight } from 'lucide-react'
 
 const STEPS = [
     { num: '01', title: 'Swap', desc: 'Trade books, stationery & crafts on GreenSwap' },
-    { num: '02', title: 'Act', desc: 'Complete eco-challenges and join campus drives' },
+    { num: '02', title: 'Act', desc: 'Join campus eco drives and report issues' },
     { num: '03', title: 'Earn', desc: 'Gain EcoPoints for verified positive actions' },
     { num: '04', title: 'Redeem', desc: 'Get instant QR vouchers for cafeteria & stationery' },
 ]

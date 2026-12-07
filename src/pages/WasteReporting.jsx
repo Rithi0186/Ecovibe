@@ -137,7 +137,7 @@ export default function WasteReporting() {
                 status: 'pending'
             })
 
-            toast.success('Report submitted! Campus staff notified. 🚀')
+            toast.success('Report submitted! Campus staff notified.')
             setForm({ type: 'waste', location: '', equipment: '', description: '', photo: null })
             setPhotoPreview(null)
             await loadReports()
@@ -321,7 +321,7 @@ export default function WasteReporting() {
                                         </button>
                                     </div>
                                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', fontSize: '12px', color: '#15803d', fontWeight: 600 }}>
-                                        <span>✅ {form.photo?.name}</span>
+                                        <span>Attached: {form.photo?.name}</span>
                                         <button type="button" onClick={() => fileInputRef.current?.click()} style={{ background: 'none', border: 'none', color: '#16a34a', fontWeight: 600, cursor: 'pointer', fontSize: '12px' }}>
                                             Change
                                         </button>
@@ -378,7 +378,7 @@ export default function WasteReporting() {
                                                 {r.type === 'waste' ? 'Waste Issue' : r.type === 'wifi' ? 'WiFi Issue' : r.type === 'lab' ? 'Lab Equipment' : 'Maintenance / Other'}
                                             </h4>
                                             <p style={{ fontSize: '13px', color: '#6b7280' }}>
-                                                📍 {r.location} · {new Date(r.created_at).toLocaleDateString()}
+                                                {r.location} · {new Date(r.created_at).toLocaleDateString()}
                                             </p>
                                             {r.description && (
                                                 <p style={{ fontSize: '12px', color: '#4b5563', marginTop: '4px' }}>{r.description}</p>
@@ -425,7 +425,7 @@ export default function WasteReporting() {
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
                         <img src={previewReport.photo_url} alt="Report" style={{ width: '100%', maxHeight: '420px', objectFit: 'contain', borderRadius: '12px', background: '#f9fafb' }} />
                         <p style={{ fontSize: '13px', color: '#4b5563' }}>
-                            📍 <strong>{previewReport.location}</strong> — {previewReport.description || 'No description'}
+                            <strong>{previewReport.location}</strong> — {previewReport.description || 'No description'}
                         </p>
                     </div>
                 )}

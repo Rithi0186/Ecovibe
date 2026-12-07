@@ -21,13 +21,8 @@ export default function AdminDashboard() {
     const { profile, adminLogout } = useAuth()
     const toast = useToast()
     const navigate = useNavigate()
-    const [activeTab, setActiveTab] = useState('proofs')
+    const [activeTab, setActiveTab] = useState('reports')
     const [loading, setLoading] = useState(true)
-
-    // Proofs state
-    const [allProofs, setAllProofs] = useState([])
-    const [proofFilter, setProofFilter] = useState('pending')
-    const [actionLoading, setActionLoading] = useState(null)
 
     // Feed state
     const [posts, setPosts] = useState([])
@@ -69,61 +64,14 @@ export default function AdminDashboard() {
     // Waste Reports state
     const [allReports, setAllReports] = useState([])
     const [reportFilter, setReportFilter] = useState('pending')
+    const [actionLoading, setActionLoading] = useState(null)
 
     useEffect(() => {
-        if (activeTab === 'proofs') loadProofs()
-        else if (activeTab === 'feed') loadPosts()
+        if (activeTab === 'feed') loadPosts()
         else if (activeTab === 'activity') loadActivity()
         else if (activeTab === 'drives') loadDrives()
         else if (activeTab === 'reports') loadReports()
-    }, [activeTab, proofFilter, reportFilter])
-
-    // ──── PROOFS ────
-    async function loadProofs() {
-        setLoading(true)
-        try {
-            const [rawCompletions, profiles, challenges] = await Promise.all([
-                db.getAll('challenge_completions').catch(() => []),
-                db.getAll('profiles').catch(() => []),
-                db.getAll('challenges').catch(() => [])
-            ])
-            let data = rawCompletions || []
-            if (proofFilter !== 'all') data = data.filter(p => p.status === proofFilter)
-            data = data.sort((a, b) => new Date(b.completed_at || b.created_at) - new Date(a.completed_at || a.created_at))
-            
-            const profileMap = Object.fromEntries((profiles || []).map(p => [p.id, p]))
-            const challengeMap = Object.fromEntries((challenges || []).map(c => [c.id, c]))
-
-            const enriched = data.map(p => ({
-                ...p,
-                profiles: profileMap[p.user_id],
-                challenges: challengeMap[p.challenge_id],
-            }))
-            setAllProofs(enriched)
-        } catch (err) { console.error(err) }
-        finally { setLoading(false) }
-    }
-
-    async function handleProofAction(completion, action) {
-        setActionLoading(completion.id)
-        try {
-            await db.update('challenge_completions', completion.id, { status: action })
-
-            if (action === 'approved' && completion.challenges?.points) {
-                const userProfile = await db.getById('profiles', completion.user_id)
-                if (userProfile) {
-                    await db.update('profiles', completion.user_id, {
-                        eco_points: (userProfile.eco_points || 0) + completion.challenges.points
-                    })
-                }
-                toast.success(`Approved! +${completion.challenges.points} points awarded to ${completion.profiles?.name}`)
-            } else if (action === 'rejected') {
-                toast.info(`Proof rejected for ${completion.profiles?.name}`)
-            }
-            setAllProofs(prev => prev.filter(p => p.id !== completion.id))
-        } catch (err) { toast.error(err.message) }
-        finally { setActionLoading(null) }
-    }
+    }, [activeTab, reportFilter])
 
     // ──── REPORTS ────
     async function loadReports() {
@@ -304,23 +252,23 @@ export default function AdminDashboard() {
             const allUsers = await db.getAll('profiles')
             const sortedUsers = allUsers.sort((a, b) => (b.eco_points || 0) - (a.eco_points || 0))
             
-            const comps = await db.getAll('challenge_completions')
-            const enrichedComps = await Promise.all(comps
-                .sort((a, b) => new Date(b.completed_at || b.created_at) - new Date(a.completed_at || a.created_at))
+            const [allPosts, allListings, allReportsData] = await Promise.all([
+                db.getAll('posts').catch(() => []),
+                db.getAll('marketplace_listings').catch(() => []),
+                db.getAll('waste_reports').catch(() => [])
+            ])
+            const profileMap = Object.fromEntries((allUsers || []).map(p => [p.id, p]))
+            const recentReports = (allReportsData || [])
+                .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
                 .slice(0, 20)
-                .map(async c => ({ 
-                    ...c, 
-                    profiles: await db.getById('profiles', c.user_id) 
+                .map(r => ({
+                    ...r,
+                    profiles: profileMap[r.user_id]
                 }))
-            )
-            
+
             setUsers(sortedUsers)
-            setRecentActivity(enrichedComps)
-            
-            const allPosts = await db.getAll('posts')
-            const allListings = await db.getAll('marketplace_listings')
-            const allReportsData = await db.getAll('waste_reports')
-            
+            setRecentActivity(recentReports)
+
             setStats({
                 totalUsers: allUsers.length,
                 totalPosts: allPosts.length,
@@ -448,7 +396,6 @@ export default function AdminDashboard() {
     }
 
     const TABS = [
-        { key: 'proofs', icon: CheckCircle, label: 'Proof Approvals' },
         { key: 'reports', icon: AlertTriangle, label: 'Waste Reports' },
         { key: 'feed', icon: MessageSquare, label: 'Feed Moderation' },
         { key: 'activity', icon: Activity, label: 'Activity Monitor' },
@@ -506,104 +453,6 @@ export default function AdminDashboard() {
                     ))}
                 </div>
 
-                {/* ═══════ PROOFS TAB ═══════ */}
-                {activeTab === 'proofs' && (
-                    <div>
-                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px', flexWrap: 'wrap', gap: '12px' }}>
-                            <h2 style={{ fontSize: '22px', fontWeight: 700, fontFamily: 'Poppins, sans-serif', color: '#1b5e20' }}>Challenge Proof Approvals</h2>
-                            <div style={{ display: 'flex', gap: '6px' }}>
-                                {['pending', 'approved', 'rejected', 'all'].map(f => (
-                                    <button key={f} onClick={() => setProofFilter(f)} style={{
-                                        padding: '6px 14px', borderRadius: '8px', fontSize: '12px', fontWeight: 600,
-                                        textTransform: 'capitalize', border: 'none', cursor: 'pointer',
-                                        background: proofFilter === f ? '#4caf50' : 'rgba(255,255,255,0.7)',
-                                        color: proofFilter === f ? 'white' : '#6b7280'
-                                    }}>{f}</button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {loading ? (
-                            <div style={{ textAlign: 'center', padding: '60px 0' }}>
-                                <Loader2 size={28} color="#4caf50" style={{ animation: 'spin 1s linear infinite', margin: '0 auto' }} />
-                            </div>
-                        ) : allProofs.length > 0 ? (
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                                {allProofs.map(proof => (
-                                    <div key={proof.id} style={{
-                                        ...card, padding: '20px',
-                                        display: 'flex', gap: '16px', alignItems: 'flex-start',
-                                        flexWrap: 'wrap'
-                                    }}>
-                                        {proof.proof_url ? (
-                                            <img src={proof.proof_url} alt="Proof" style={{
-                                                width: '120px', height: '120px', objectFit: 'cover',
-                                                borderRadius: '12px', border: '2px solid #e8f5e9', flexShrink: 0
-                                            }} />
-                                        ) : (
-                                            <div style={{
-                                                width: '120px', height: '120px', borderRadius: '12px',
-                                                background: '#e8f5e9', display: 'flex',
-                                                alignItems: 'center', justifyContent: 'center', flexShrink: 0
-                                            }}>
-                                                <Image size={24} color="#81c784" />
-                                            </div>
-                                        )}
-
-                                        <div style={{ flex: 1, minWidth: '200px' }}>
-                                            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
-                                                <h3 style={{ fontWeight: 600, fontSize: '15px', color: '#1f2937' }}>{proof.challenges?.title || 'Challenge'}</h3>
-                                                <span style={{
-                                                    padding: '2px 8px', borderRadius: '6px', fontSize: '10px', fontWeight: 700, textTransform: 'uppercase',
-                                                    background: proof.status === 'pending' ? '#fff3cd' : proof.status === 'approved' ? '#d4edda' : '#f8d7da',
-                                                    color: proof.status === 'pending' ? '#856404' : proof.status === 'approved' ? '#155724' : '#721c24',
-                                                }}>{proof.status}</span>
-                                            </div>
-                                            <p style={{ fontSize: '13px', color: '#6b7280', marginBottom: '4px' }}>
-                                                <strong style={{ color: '#374151' }}>{proof.profiles?.name}</strong> · {proof.profiles?.student_id}
-                                            </p>
-                                            <p style={{ fontSize: '12px', color: '#9ca3af', display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                                <Clock size={10} /> {new Date(proof.completed_at).toLocaleString()}
-                                            </p>
-                                            <p style={{ fontSize: '13px', color: '#2e7d32', fontWeight: 600, marginTop: '6px' }}>
-                                                +{proof.challenges?.points || 0} EcoPoints
-                                            </p>
-                                        </div>
-
-                                        {proof.status === 'pending' && (
-                                            <div style={{ display: 'flex', gap: '8px', flexShrink: 0, alignSelf: 'center' }}>
-                                                <button onClick={() => handleProofAction(proof, 'approved')} disabled={actionLoading === proof.id} style={{
-                                                    display: 'flex', alignItems: 'center', gap: '6px',
-                                                    padding: '10px 18px', borderRadius: '10px', fontSize: '13px', fontWeight: 600,
-                                                    border: 'none', cursor: 'pointer',
-                                                    background: 'linear-gradient(135deg, #66bb6a, #2e7d32)',
-                                                    color: 'white', boxShadow: '0 4px 12px rgba(76,175,80,0.3)'
-                                                }}>
-                                                    {actionLoading === proof.id ? <Loader2 size={14} style={{ animation: 'spin 1s linear infinite' }} /> : <CheckCircle size={14} />}
-                                                    Approve
-                                                </button>
-                                                <button onClick={() => handleProofAction(proof, 'rejected')} disabled={actionLoading === proof.id} style={{
-                                                    display: 'flex', alignItems: 'center', gap: '6px',
-                                                    padding: '10px 18px', borderRadius: '10px', fontSize: '13px', fontWeight: 600,
-                                                    border: '1px solid rgba(239,68,68,0.2)', cursor: 'pointer',
-                                                    background: 'rgba(239,68,68,0.06)', color: '#ef4444'
-                                                }}>
-                                                    <XCircle size={14} /> Reject
-                                                </button>
-                                            </div>
-                                        )}
-                                    </div>
-                                ))}
-                            </div>
-                        ) : (
-                            <div style={{ ...card, padding: '60px', textAlign: 'center' }}>
-                                <CheckCircle size={36} color="#81c784" style={{ margin: '0 auto 12px', opacity: 0.5 }} />
-                                <p style={{ color: '#9ca3af' }}>No {proofFilter} proofs found</p>
-                            </div>
-                        )}
-                    </div>
-                )}
-
                 {/* ═══════ REPORTS TAB ═══════ */}
                 {activeTab === 'reports' && (
                     <div>
@@ -658,7 +507,7 @@ export default function AdminDashboard() {
                                                 }}>{report.status}</span>
                                             </div>
                                             <p style={{ fontSize: '13px', color: '#6b7280', marginBottom: '4px' }}>
-                                                📍 <strong style={{ color: '#374151' }}>{report.location}</strong>
+                                                Location: <strong style={{ color: '#374151' }}>{report.location}</strong>
                                             </p>
                                             <p style={{ fontSize: '13px', color: '#374151', marginBottom: '8px' }}>{report.description || 'No description provided'}</p>
                                             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '12px', color: '#9ca3af' }}>
@@ -877,7 +726,7 @@ export default function AdminDashboard() {
                                     {/* Recent Activity */}
                                     <div style={{ ...card, padding: '20px' }}>
                                         <h3 style={{ fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px', color: '#1b5e20' }}>
-                                            <Activity size={16} color="#2e7d32" /> Recent Challenge Activity
+                                            <Activity size={16} color="#2e7d32" /> Recent Campus Reports
                                         </h3>
                                         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', maxHeight: '400px', overflowY: 'auto' }}>
                                             {recentActivity.map(a => (
@@ -887,19 +736,19 @@ export default function AdminDashboard() {
                                                 }}>
                                                     <div style={{
                                                         width: '8px', height: '8px', borderRadius: '50%',
-                                                        background: a.status === 'pending' ? '#f59e0b' : a.status === 'approved' ? '#22c55e' : '#ef4444',
+                                                        background: a.status === 'pending' ? '#f59e0b' : a.status === 'resolved' ? '#22c55e' : '#ef4444',
                                                         flexShrink: 0
                                                     }} />
                                                     <div style={{ flex: 1 }}>
                                                         <p style={{ fontSize: '13px', color: '#374151' }}>
-                                                            <strong>{a.profiles?.name || 'User'}</strong>
-                                                            <span style={{ color: '#9ca3af' }}> submitted proof</span>
+                                                            <strong>{a.profiles?.name || 'Student'}</strong>
+                                                            <span style={{ color: '#9ca3af' }}> reported {a.location || 'campus issue'}</span>
                                                         </p>
                                                         <p style={{ fontSize: '11px', color: '#9ca3af' }}>
-                                                            {new Date(a.completed_at).toLocaleDateString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
+                                                            {new Date(a.created_at).toLocaleDateString('en', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
                                                             {' · '}<span style={{
                                                                 textTransform: 'capitalize', fontWeight: 600,
-                                                                color: a.status === 'pending' ? '#f59e0b' : a.status === 'approved' ? '#22c55e' : '#ef4444'
+                                                                color: a.status === 'pending' ? '#f59e0b' : a.status === 'resolved' ? '#22c55e' : '#ef4444'
                                                             }}>{a.status}</span>
                                                         </p>
                                                     </div>

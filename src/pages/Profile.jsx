@@ -14,7 +14,7 @@ const card = {
 export default function Profile() {
     const { user, profile, updateProfile, signOut } = useAuth()
     const navigate = useNavigate()
-    const [stats, setStats] = useState({ challengesDone: 0, drivesJoined: 0, totalPosts: 0, listingsCount: 0, badgeCount: 0 })
+    const [stats, setStats] = useState({ drivesJoined: 0, totalPosts: 0, listingsCount: 0, badgeCount: 0 })
     const [isEditing, setIsEditing] = useState(false)
     const [editForm, setEditForm] = useState({ name: '', department: '', year: '' })
     const [saving, setSaving] = useState(false)
@@ -26,15 +26,13 @@ export default function Profile() {
 
     async function loadStats() {
         try {
-            const [completions, drives, posts, listings, badges] = await Promise.all([
-                db.query('challenge_completions', { user_id: user.id }).catch(() => []),
+            const [drives, posts, listings, badges] = await Promise.all([
                 db.query('drive_participation', { user_id: user.id }).catch(() => []),
                 db.query('posts', { user_id: user.id }).catch(() => []),
                 db.query('marketplace_listings', { user_id: user.id }).catch(() => []),
                 db.query('user_badges', { user_id: user.id }).catch(() => [])
             ])
             setStats({
-                challengesDone: (completions || []).length,
                 drivesJoined: (drives || []).length,
                 totalPosts: (posts || []).length,
                 listingsCount: (listings || []).length,
@@ -61,7 +59,7 @@ export default function Profile() {
     }
 
     // Eco Health Score calculation (0-100)
-    const rawScore = Math.min(98, 45 + (profile?.streak || 0) * 5 + stats.challengesDone * 6 + stats.drivesJoined * 8 + stats.listingsCount * 4)
+    const rawScore = Math.min(98, 45 + (profile?.streak || 0) * 5 + stats.drivesJoined * 8 + stats.listingsCount * 4 + stats.totalPosts * 4)
     const healthLabel = rawScore >= 85 ? 'Excellent' : rawScore >= 65 ? 'Strong' : 'Growing'
     const circumference = 2 * Math.PI * 28
     const strokeOffset = circumference - (rawScore / 100) * circumference
@@ -69,12 +67,11 @@ export default function Profile() {
     const statItems = [
         { val: profile?.eco_points || 0, label: 'EcoPoints' },
         { val: profile?.streak || 0, label: 'Day Streak' },
-        { val: stats.challengesDone, label: 'Challenges' },
+        { val: stats.drivesJoined, label: 'Eco Drives' },
         { val: stats.badgeCount, label: 'Badges' },
     ]
 
     const activityRows = [
-        { label: 'Eco Drives Joined', val: stats.drivesJoined },
         { label: 'GreenSwap Listings', val: stats.listingsCount },
         { label: 'Feed Posts Created', val: stats.totalPosts },
         { label: 'Roll Number', val: profile?.student_id || 'ECO2026' },

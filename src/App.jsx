@@ -11,7 +11,6 @@ import AdminDashboard from './pages/AdminDashboard'
 import Dashboard from './pages/Dashboard'
 import GreenSwap from './pages/GreenSwap'
 import Feed from './pages/Feed'
-import Challenges from './pages/Challenges'
 import Rewards from './pages/Rewards'
 import WasteReporting from './pages/WasteReporting'
 import EcoDrives from './pages/EcoDrives'
@@ -49,7 +48,6 @@ export default function App() {
               <Route path="/complaints" element={<WasteReporting />} />
               <Route path="/eco-drives" element={<EcoDrives />} />
               <Route path="/feed" element={<Feed />} />
-              <Route path="/challenges" element={<Challenges />} />
               <Route path="/rewards" element={<Rewards />} />
               <Route path="/profile" element={<Profile />} />
             </Route>

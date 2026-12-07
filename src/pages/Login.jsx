@@ -152,7 +152,7 @@ export default function Login() {
                     </h2>
                     <p style={{ fontSize: '16px', color: 'rgba(255,255,255,0.75)', lineHeight: 1.7, maxWidth: '380px' }}>
                         {isAdmin
-                            ? 'Manage challenge approvals, campus drives, waste reports, and community moderation.'
+                            ? 'Manage waste reports, campus drives, and community feed posts.'
                             : 'Sign in to join Eco Drives, swap items on GreenSwap, vote in community polls, and redeem QR rewards.'}
                     </p>
                 </div>
@@ -160,7 +160,7 @@ export default function Login() {
                 <div style={{ position: 'relative', zIndex: 1 }}>
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
                         {(isAdmin ? [
-                            { icon: Shield, text: 'Approve challenge proofs & reports' },
+                            { icon: Shield, text: 'Resolve campus waste & maintenance reports' },
                             { icon: Users, text: 'Moderate social feed' },
                             { icon: Star, text: 'Create & manage Eco Drives' },
                         ] : [

@@ -108,7 +108,7 @@ export default function Rewards() {
                 status: 'active',
                 created_at: createdAt
             })
-            toast.success(`QR Voucher ready for ${reward.vendor}! 🎉`)
+            toast.success(`QR Voucher ready for ${reward.vendor}`)
             await loadData()
         } catch (err) {
             console.error('Redeem error:', err)
@@ -126,7 +126,7 @@ export default function Rewards() {
         try {
             await db.update('redemptions', voucher.id, { status: 'used' })
             setShowCode(prev => prev ? { ...prev, status: 'used' } : null)
-            toast.success('Voucher marked as redeemed at counter ✓')
+            toast.success('Voucher marked as redeemed at counter')
             await loadData()
         } catch (err) {
             toast.error(err.message || 'Could not update voucher status')
@@ -225,9 +225,9 @@ export default function Rewards() {
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                         {[
                             { id: 'all', label: 'All Perks' },
-                            { id: 'cafeteria', label: '☕ Cafeteria & Café' },
-                            { id: 'stationery', label: '✏️ Stationery & Store' },
-                            { id: 'campus', label: '🌱 Campus Events' }
+                            { id: 'cafeteria', label: 'Cafeteria & Café' },
+                            { id: 'stationery', label: 'Stationery & Store' },
+                            { id: 'campus', label: 'Campus Events' }
                         ].map(cat => (
                             <button
                                 key={cat.id}

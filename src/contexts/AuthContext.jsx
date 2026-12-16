@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { db } from '../lib/db'
+import { isSupabaseConfigured, supabase } from '../lib/supabase'
 
 const AuthContext = createContext({})
 
@@ -10,7 +11,7 @@ const RAW_API_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, 
 const API_BASE = RAW_API_URL
     ? (RAW_API_URL.endsWith('/api') ? RAW_API_URL : `${RAW_API_URL}/api`)
     : '/api'
-const SHOULD_CALL_API = import.meta.env.DEV || Boolean(RAW_API_URL)
+const SHOULD_CALL_API = !isSupabaseConfigured && (import.meta.env.DEV || Boolean(RAW_API_URL))
 const STORAGE_KEY_USER = 'ecovibe_active_user'
 const STORAGE_KEY_PROFILE = 'ecovibe_active_profile'
 const STORAGE_KEY_TOKEN = 'ecovibe_auth_token'
@@ -175,6 +176,23 @@ export function AuthProvider({ children }) {
         let isMounted = true
         async function syncProfile() {
             if (!user?.id || !token || String(token).startsWith('local-')) return
+            if (isSupabaseConfigured) {
+                const { data, error } = await supabase
+                    .from('profiles')
+                    .select('*')
+                    .eq('id', user.id)
+                    .maybeSingle()
+                if (error) return
+                if (!data) {
+                    if (isMounted) persistSession(null, null, null, false)
+                    return
+                }
+                if (isMounted) {
+                    setProfile(data)
+                    localStorage.setItem(STORAGE_KEY_PROFILE, JSON.stringify(data))
+                }
+                return
+            }
             const result = await callAuthBackend(`/auth/me?user_id=${encodeURIComponent(user.id)}`)
             if (!result.backendReachable) return
             if (result.res.status === 404 || result.res.status === 401) {
@@ -196,6 +214,27 @@ export function AuthProvider({ children }) {
             const cleanStudentId = (studentId || '').trim()
             const cleanEmail = (email || '').trim().toLowerCase()
             const cleanName = (name || '').trim()
+
+            if (isSupabaseConfigured) {
+                const { data: createdProfile, error } = await supabase.rpc('ecovibe_signup', {
+                    p_student_id: cleanStudentId,
+                    p_name: cleanName,
+                    p_email: cleanEmail,
+                    p_department: department || '',
+                    p_year: Number(year) || 1,
+                    p_password: password
+                })
+                if (error) throw new Error(error.message || 'Could not create account')
+                const sbUser = {
+                    id: createdProfile.id,
+                    email: createdProfile.contact_email,
+                    name: createdProfile.name,
+                    role: createdProfile.role || 'student'
+                }
+                const sbToken = `sb-${Date.now()}`
+                persistSession(sbUser, createdProfile, sbToken, false)
+                return { user: sbUser, profile: createdProfile, token: sbToken }
+            }
 
             const result = await callAuthBackend('/auth/signup', {
                 method: 'POST',
@@ -262,6 +301,25 @@ export function AuthProvider({ children }) {
         setLoading(true)
         try {
             const resolvedIdentifier = (identifier ?? studentId ?? '').trim()
+
+            if (isSupabaseConfigured) {
+                const { data: matchedProfile, error } = await supabase.rpc('ecovibe_login', {
+                    p_identifier: resolvedIdentifier,
+                    p_password: password,
+                    p_mode: mode
+                })
+                if (error) throw new Error(error.message || 'Invalid credentials')
+                const sbUser = {
+                    id: matchedProfile.id,
+                    email: matchedProfile.contact_email,
+                    name: matchedProfile.name,
+                    role: matchedProfile.role || 'student'
+                }
+                const adminFlag = mode === 'admin' || matchedProfile.role === 'admin'
+                const sbToken = `sb-${Date.now()}`
+                persistSession(sbUser, matchedProfile, sbToken, adminFlag)
+                return { user: sbUser, profile: matchedProfile, token: sbToken }
+            }
             const result = await callAuthBackend('/auth/login', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -326,6 +384,16 @@ export function AuthProvider({ children }) {
         try {
             const cleanId = (studentId || '').trim()
             const cleanEmail = (email || '').trim().toLowerCase()
+
+            if (isSupabaseConfigured) {
+                const { data, error } = await supabase.rpc('ecovibe_reset_password', {
+                    p_student_id: cleanId,
+                    p_email: cleanEmail,
+                    p_new_password: newPassword
+                })
+                if (error) throw new Error(error.message || 'Could not reset password')
+                return data
+            }
 
             const result = await callAuthBackend('/auth/reset-password', {
                 method: 'POST',

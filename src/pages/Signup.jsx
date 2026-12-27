@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/Toast'
-import { UserPlus, Loader2, Eye, EyeOff, TreePine, Recycle, Award, ChevronRight } from 'lucide-react'
+import { supabase } from '../lib/supabaseClient'
+import { UserPlus, Loader2, Eye, EyeOff, TreePine, Recycle, Award, ChevronRight, MailCheck, RefreshCw } from 'lucide-react'
 
 const DEPARTMENTS = [
     'Computer Science', 'Electronics', 'Mechanical', 'Civil',
@@ -18,9 +19,73 @@ export default function Signup() {
     const [showPass, setShowPass] = useState(false)
     const [error, setError] = useState('')
     const [loading, setLoading] = useState(false)
-    const { signUp } = useAuth()
+    const [verifyingCallback, setVerifyingCallback] = useState(false)
+    const [pendingEmail, setPendingEmail] = useState('')
+    const [resending, setResending] = useState(false)
+    const callbackHandledRef = useRef(false)
+    const { signUp, completeSupabaseSignup, resendSignupVerification } = useAuth()
     const toast = useToast()
     const navigate = useNavigate()
+    const callbackActionsRef = useRef({ completeSupabaseSignup, toast, navigate })
+    callbackActionsRef.current = { completeSupabaseSignup, toast, navigate }
+
+    useEffect(() => {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+        const searchParams = new URLSearchParams(window.location.search)
+        const urlError = hashParams.get('error_description') || searchParams.get('error_description')
+        if (urlError) {
+            setError(decodeURIComponent(urlError.replace(/\+/g, ' ')))
+            return
+        }
+
+        const hasAuthCallback =
+            hashParams.has('access_token') ||
+            searchParams.has('code') ||
+            hashParams.get('type') === 'signup' ||
+            searchParams.get('type') === 'signup'
+
+        if (!hasAuthCallback) return
+
+        let active = true
+
+        async function finalizeConfirmedSession(session) {
+            if (!session?.access_token || callbackHandledRef.current) return
+            callbackHandledRef.current = true
+            if (active) setVerifyingCallback(true)
+            const { completeSupabaseSignup: complete, toast: currentToast, navigate: go } = callbackActionsRef.current
+            try {
+                await complete(session)
+                if (!active) return
+                currentToast.success('Email verified! Welcome to EcoVibe')
+                go('/dashboard', { replace: true })
+            } catch (err) {
+                if (!active) return
+                callbackHandledRef.current = false
+                const msg = err?.message || 'Could not finish email verification'
+                setError(msg)
+                currentToast.error(msg)
+            } finally {
+                if (active) setVerifyingCallback(false)
+            }
+        }
+
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.access_token) {
+                finalizeConfirmedSession(session)
+            }
+        })
+
+        supabase.auth.getSession().then(({ data }) => {
+            if (data?.session?.access_token) {
+                finalizeConfirmedSession(data.session)
+            }
+        })
+
+        return () => {
+            active = false
+            subscription.unsubscribe()
+        }
+    }, [])
 
     function update(key, val) {
         setForm(prev => ({ ...prev, [key]: val }))
@@ -33,18 +98,27 @@ export default function Signup() {
             toast.warning('Please fill in all required fields')
             return
         }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim())) {
+            const msg = 'Please enter a valid email address.'
+            setError(msg)
+            toast.warning(msg)
+            return
+        }
         if (form.password.length < 6) {
-            toast.warning('Password must be at least 6 characters')
+            const msg = 'Password must be at least 6 characters'
+            setError(msg)
+            toast.warning(msg)
             return
         }
         if (form.password !== form.confirmPassword) {
+            setError('Passwords do not match')
             toast.error('Passwords do not match')
             return
         }
 
         setLoading(true)
         try {
-            await signUp({
+            const result = await signUp({
                 studentId: form.studentId.trim(),
                 email: form.email.trim(),
                 name: form.name.trim(),
@@ -52,6 +126,13 @@ export default function Signup() {
                 year: form.year || '1',
                 password: form.password
             })
+
+            if (result?.status === 'verification_pending') {
+                setPendingEmail(result.email || form.email.trim().toLowerCase())
+                toast.success('Verification email sent! Please check your inbox.')
+                return
+            }
+
             toast.success('Account created! Welcome to EcoVibe')
             navigate('/dashboard', { replace: true })
         } catch (err) {
@@ -60,6 +141,22 @@ export default function Signup() {
             toast.error(msg)
         } finally {
             setLoading(false)
+        }
+    }
+
+    async function handleResend() {
+        if (!pendingEmail || resending) return
+        setError('')
+        setResending(true)
+        try {
+            await resendSignupVerification(pendingEmail)
+            toast.success('Confirmation email resent! Check your inbox.')
+        } catch (err) {
+            const msg = err?.message || 'Could not resend confirmation email'
+            setError(msg)
+            toast.error(msg)
+        } finally {
+            setResending(false)
         }
     }
 
@@ -183,7 +280,59 @@ export default function Signup() {
                                 {error}
                             </div>
                         )}
-                        <form onSubmit={handleSubmit}>
+                        {verifyingCallback ? (
+                            <div style={{ textAlign: 'center', padding: '24px 8px' }}>
+                                <Loader2 size={32} className="animate-spin" style={{ color: '#2e7d32', margin: '0 auto 14px' }} />
+                                <h2 style={{ fontSize: '19px', fontWeight: 700, color: '#1f2937', marginBottom: '8px' }}>
+                                    Completing your registration...
+                                </h2>
+                                <p style={{ fontSize: '14px', color: '#6b7280', lineHeight: 1.6 }}>
+                                    Verifying your email and setting up your EcoVibe profile.
+                                </p>
+                            </div>
+                        ) : pendingEmail ? (
+                            <div style={{ textAlign: 'center', padding: '8px 4px' }}>
+                                <div style={{
+                                    width: '56px', height: '56px', borderRadius: '16px',
+                                    background: '#ecfdf5', color: '#15803d',
+                                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                                    margin: '0 auto 16px'
+                                }}>
+                                    <MailCheck size={28} />
+                                </div>
+                                <h2 style={{ fontSize: '20px', fontWeight: 700, color: '#1f2937', marginBottom: '8px' }}>
+                                    Verify your email address
+                                </h2>
+                                <p style={{ fontSize: '14px', color: '#4b5563', lineHeight: 1.6, marginBottom: '20px' }}>
+                                    We sent a confirmation link to <strong>{pendingEmail}</strong>. Open the email and click the link to confirm your account and finish creating your EcoVibe profile.
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={handleResend}
+                                    disabled={resending}
+                                    className="eco-btn"
+                                    style={{
+                                        width: '100%', padding: '14px 20px',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                                        fontSize: '14px', fontWeight: 700, borderRadius: '14px', marginBottom: '14px'
+                                    }}
+                                >
+                                    {resending ? <Loader2 size={17} className="animate-spin" /> : <RefreshCw size={17} />}
+                                    {resending ? 'Resending...' : 'Resend Confirmation Email'}
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => { setPendingEmail(''); setError('') }}
+                                    style={{
+                                        background: 'none', border: 'none', cursor: 'pointer',
+                                        color: '#6b7280', fontSize: '13px', fontWeight: 600
+                                    }}
+                                >
+                                    Use a different email address
+                                </button>
+                            </div>
+                        ) : (
+                        <form onSubmit={handleSubmit} noValidate>
                             {/* Roll Number */}
                             <div style={{ marginBottom: '18px' }}>
                                 <label style={{
@@ -335,6 +484,7 @@ export default function Signup() {
                                 {loading ? 'Creating Account...' : 'Create Account'}
                             </button>
                         </form>
+                        )}
 
                         <div style={{
                             textAlign: 'center', marginTop: '24px', paddingTop: '20px',

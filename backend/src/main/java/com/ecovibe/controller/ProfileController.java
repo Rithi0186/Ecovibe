@@ -2,6 +2,8 @@ package com.ecovibe.controller;
 
 import com.ecovibe.model.Profile;
 import com.ecovibe.repository.ProfileRepository;
+import com.ecovibe.security.ProfileAuthorizationService;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -14,9 +16,11 @@ import java.util.Map;
 public class ProfileController {
 
     private final ProfileRepository profileRepository;
+    private final ProfileAuthorizationService authorizationService;
 
-    public ProfileController(ProfileRepository profileRepository) {
+    public ProfileController(ProfileRepository profileRepository, ProfileAuthorizationService authorizationService) {
         this.profileRepository = profileRepository;
+        this.authorizationService = authorizationService;
     }
 
     @GetMapping
@@ -33,32 +37,28 @@ public class ProfileController {
     }
 
     @PostMapping
-    public Profile createProfile(@RequestBody Profile profile) {
-        return profileRepository.save(profile);
+    public ResponseEntity<?> createProfile(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody Profile profile) {
+        authorizationService.requireAdmin(authHeader);
+        if (profile.getId() != null && profileRepository.existsById(profile.getId())) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "Profile already exists"));
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(profileRepository.save(profile));
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<Profile> updateProfile(@PathVariable String id, @RequestBody Map<String, Object> updates) {
-        return profileRepository.findById(id).map(p -> {
-            if (updates.containsKey("name")) p.setName((String) updates.get("name"));
-            if (updates.containsKey("department")) p.setDepartment((String) updates.get("department"));
-            if (updates.containsKey("year")) p.setYear(((Number) updates.get("year")).intValue());
-            if (updates.containsKey("eco_points") || updates.containsKey("ecoPoints")) {
-                Object val = updates.containsKey("eco_points") ? updates.get("eco_points") : updates.get("ecoPoints");
-                p.setEcoPoints(((Number) val).intValue());
-            }
-            if (updates.containsKey("streak")) p.setStreak(((Number) updates.get("streak")).intValue());
-            if (updates.containsKey("avatar_url") || updates.containsKey("avatarUrl")) {
-                Object val = updates.containsKey("avatar_url") ? updates.get("avatar_url") : updates.get("avatarUrl");
-                p.setAvatarUrl((String) val);
-            }
-            if (updates.containsKey("role")) p.setRole((String) updates.get("role"));
-            return ResponseEntity.ok(profileRepository.save(p));
-        }).orElse(ResponseEntity.notFound().build());
+    public ResponseEntity<Profile> updateProfile(
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @PathVariable String id,
+            @RequestBody Map<String, Object> updates) {
+        return ResponseEntity.ok(authorizationService.updateProfileAuthorized(authHeader, id, updates));
     }
 
     @PostMapping("/reset-leaderboard")
-    public ResponseEntity<Map<String, Object>> resetLeaderboard() {
+    public ResponseEntity<Map<String, Object>> resetLeaderboard(
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
+        authorizationService.requireAdmin(authHeader);
         List<Profile> profiles = profileRepository.findAll();
         for (Profile p : profiles) {
             p.setEcoPoints(0);
@@ -71,4 +71,3 @@ public class ProfileController {
         ));
     }
 }
-

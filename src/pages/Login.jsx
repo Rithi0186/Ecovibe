@@ -1,8 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../contexts/AuthContext'
 import { useToast } from '../components/Toast'
-import { LogIn, Loader2, Eye, EyeOff, Recycle, Star, Shield, ChevronRight, Users, KeyRound } from 'lucide-react'
+import { supabase } from '../lib/supabaseClient'
+import { LogIn, Loader2, Eye, EyeOff, Recycle, Star, Shield, ChevronRight, Users, KeyRound, RefreshCw } from 'lucide-react'
 
 export default function Login() {
     const location = useLocation()
@@ -14,8 +15,12 @@ export default function Login() {
     const [showPass, setShowPass] = useState(false)
     const [error, setError] = useState('')
     const [successMsg, setSuccessMsg] = useState('')
+    const [unverifiedEmail, setUnverifiedEmail] = useState('')
+    const [resending, setResending] = useState(false)
     const [loading, setLoading] = useState(false)
-    const { signIn, resetPassword, user, isAdminAuth } = useAuth()
+    const [recoveryMode, setRecoveryMode] = useState(false)
+    const callbackHandledRef = useRef(false)
+    const { signIn, completeSupabaseLogin, resendSignupVerification, resetPassword, completePasswordRecovery, user, isAdminAuth } = useAuth()
     const toast = useToast()
     const navigate = useNavigate()
 
@@ -24,12 +29,83 @@ export default function Login() {
         ? rawFrom
         : '/dashboard'
 
+    const callbackActionsRef = useRef({ completeSupabaseLogin, toast, navigate, mode, safeStudentTarget })
+    callbackActionsRef.current = { completeSupabaseLogin, toast, navigate, mode, safeStudentTarget }
+
     useEffect(() => {
         if (location.state?.mode === 'admin') {
             setMode('admin')
             setShowReset(false)
         }
     }, [location.state?.mode])
+
+    useEffect(() => {
+        const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''))
+        const searchParams = new URLSearchParams(window.location.search)
+        const urlError = hashParams.get('error_description') || searchParams.get('error_description')
+        if (urlError) {
+            setError(decodeURIComponent(urlError.replace(/\+/g, ' ')))
+            return
+        }
+
+        const isRecovery =
+            hashParams.get('type') === 'recovery' ||
+            searchParams.get('type') === 'recovery'
+
+        if (isRecovery) {
+            setRecoveryMode(true)
+            setShowReset(true)
+            return
+        }
+
+        const hasAuthCallback =
+            hashParams.has('access_token') ||
+            searchParams.has('code') ||
+            hashParams.get('type') === 'signup' ||
+            searchParams.get('type') === 'signup'
+        if (!hasAuthCallback) return
+
+        let active = true
+
+        async function finalizeConfirmedLogin(session) {
+            if (!session?.access_token || callbackHandledRef.current) return
+            callbackHandledRef.current = true
+            setLoading(true)
+            const { completeSupabaseLogin: complete, toast: currentToast, navigate: go, mode: currentMode, safeStudentTarget: target } = callbackActionsRef.current
+            try {
+                const res = await complete(session, currentMode)
+                if (!active) return
+                const isVerifiedAdmin = (res?.profile?.role || '').toLowerCase() === 'admin'
+                currentToast.success('Email verified! Welcome to EcoVibe')
+                go(isVerifiedAdmin && currentMode === 'admin' ? '/admin/dashboard' : target, { replace: true })
+            } catch (err) {
+                if (!active) return
+                callbackHandledRef.current = false
+                const msg = err?.message || 'Could not complete sign in'
+                setError(msg)
+                currentToast.error(msg)
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+
+        const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+            if ((event === 'SIGNED_IN' || event === 'INITIAL_SESSION') && session?.access_token) {
+                finalizeConfirmedLogin(session)
+            }
+        })
+
+        supabase.auth.getSession().then(({ data }) => {
+            if (data?.session?.access_token) {
+                finalizeConfirmedLogin(data.session)
+            }
+        })
+
+        return () => {
+            active = false
+            subscription.unsubscribe()
+        }
+    }, [])
 
     useEffect(() => {
         if (mode === 'admin' && isAdminAuth) {
@@ -43,6 +119,7 @@ export default function Login() {
         e.preventDefault()
         setError('')
         setSuccessMsg('')
+        setUnverifiedEmail('')
 
         if (!studentId.trim() || !password) {
             setError(mode === 'admin' ? 'Please enter your Admin ID and password.' : 'Please enter your Roll Number / Email and password.')
@@ -65,10 +142,37 @@ export default function Login() {
             }
         } catch (err) {
             const msg = err?.message || 'Invalid credentials'
+            if (err?.code === 'EMAIL_NOT_CONFIRMED' || err?.code === 'LEGACY_VERIFICATION_SENT') {
+                setUnverifiedEmail(err.email || '')
+                if (err.code === 'LEGACY_VERIFICATION_SENT') {
+                    setSuccessMsg(msg)
+                    toast.success('Verification email sent! Please check your inbox.')
+                } else {
+                    setError(msg)
+                    toast.warning(msg)
+                }
+            } else {
+                setError(msg)
+                toast.error(msg)
+            }
+        } finally {
+            setLoading(false)
+        }
+    }
+
+    async function handleResendConfirmation() {
+        if (!unverifiedEmail || resending) return
+        setResending(true)
+        try {
+            await resendSignupVerification(unverifiedEmail)
+            setSuccessMsg(`Confirmation email resent to ${unverifiedEmail}. Please check your inbox.`)
+            toast.success('Confirmation email resent!')
+        } catch (err) {
+            const msg = err?.message || 'Could not resend confirmation email'
             setError(msg)
             toast.error(msg)
         } finally {
-            setLoading(false)
+            setResending(false)
         }
     }
 
@@ -77,12 +181,32 @@ export default function Login() {
         setError('')
         setSuccessMsg('')
 
-        if (!resetForm.studentId.trim() || !resetForm.email.trim() || !resetForm.newPassword) {
-            setError('Please enter your roll number, registered email, and new password.')
+        if (recoveryMode) {
+            if (!resetForm.newPassword || resetForm.newPassword.length < 6) {
+                setError('New password must be at least 6 characters.')
+                return
+            }
+            setLoading(true)
+            try {
+                const data = await completePasswordRecovery(resetForm.newPassword)
+                const okText = data?.message || 'Password updated. Sign in with your new password.'
+                toast.success(okText)
+                setSuccessMsg(okText)
+                setResetForm({ studentId: '', email: '', newPassword: '' })
+                setRecoveryMode(false)
+                setShowReset(false)
+            } catch (err) {
+                const msg = err?.message || 'Password update failed'
+                setError(msg)
+                toast.error(msg)
+            } finally {
+                setLoading(false)
+            }
             return
         }
-        if (resetForm.newPassword.length < 6) {
-            setError('New password must be at least 6 characters.')
+
+        if (!resetForm.studentId.trim() && !resetForm.email.trim()) {
+            setError('Please enter your roll number or registered email.')
             return
         }
 
@@ -90,14 +214,11 @@ export default function Login() {
         try {
             const data = await resetPassword({
                 studentId: resetForm.studentId.trim(),
-                email: resetForm.email.trim(),
-                newPassword: resetForm.newPassword
+                email: resetForm.email.trim()
             })
-            const okText = data?.message || 'Password updated. Sign in with your new password.'
+            const okText = data?.message || 'Password reset email sent. Check your inbox.'
             toast.success(okText)
             setSuccessMsg(okText)
-            setStudentId(resetForm.studentId.trim())
-            setPassword('')
             setResetForm({ studentId: '', email: '', newPassword: '' })
             setShowReset(false)
         } catch (err) {
@@ -208,7 +329,9 @@ export default function Login() {
                         </h1>
                         <p style={{ fontSize: '14px', color: '#6b7280' }}>
                             {showReset
-                                ? 'Verify your roll number and registered email to set a new password'
+                                ? (recoveryMode
+                                    ? 'Choose a new password for your verified EcoVibe account'
+                                    : 'Enter your roll number or registered email to receive a Supabase password reset link')
                                 : isAdmin
                                     ? 'Enter your administrator credentials'
                                     : 'Enter your roll number or campus email and password'}
@@ -271,64 +394,86 @@ export default function Login() {
                             </div>
                         )}
 
+                        {unverifiedEmail && (
+                            <div style={{ marginBottom: '18px' }}>
+                                <button
+                                    type="button"
+                                    onClick={handleResendConfirmation}
+                                    disabled={resending}
+                                    style={{
+                                        width: '100%', padding: '10px 14px', borderRadius: '10px',
+                                        border: '1px solid #a7f3d0', background: '#f0fdf4',
+                                        color: '#065f46', fontSize: '13px', fontWeight: 600,
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px',
+                                        cursor: 'pointer'
+                                    }}
+                                >
+                                    {resending ? <Loader2 size={15} style={{ animation: 'spin 1s linear infinite' }} /> : <RefreshCw size={15} />}
+                                    {resending ? 'Resending...' : `Resend confirmation email to ${unverifiedEmail}`}
+                                </button>
+                            </div>
+                        )}
+
                         {showReset ? (
                             <form onSubmit={handleResetPassword}>
-                                <div style={{ marginBottom: '16px' }}>
-                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>
-                                        Roll Number
-                                    </label>
-                                    <input
-                                        type="text"
-                                        placeholder="e.g. 727624bea021"
-                                        value={resetForm.studentId}
-                                        onChange={e => setResetForm(p => ({ ...p, studentId: e.target.value }))}
-                                        required
-                                        style={{
-                                            width: '100%', padding: '13px 16px',
-                                            border: '2px solid #e8f5e9', borderRadius: '14px',
-                                            fontSize: '15px', fontFamily: 'Poppins, sans-serif',
-                                            outline: 'none', background: 'white', boxSizing: 'border-box'
-                                        }}
-                                    />
-                                </div>
+                                {recoveryMode ? (
+                                    <div style={{ marginBottom: '22px' }}>
+                                        <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>
+                                            New Password (min 6 characters)
+                                        </label>
+                                        <input
+                                            type="password"
+                                            placeholder="Enter a new password"
+                                            value={resetForm.newPassword}
+                                            onChange={e => setResetForm(p => ({ ...p, newPassword: e.target.value }))}
+                                            required
+                                            style={{
+                                                width: '100%', padding: '13px 16px',
+                                                border: '2px solid #e8f5e9', borderRadius: '14px',
+                                                fontSize: '15px', fontFamily: 'Poppins, sans-serif',
+                                                outline: 'none', background: 'white', boxSizing: 'border-box'
+                                            }}
+                                        />
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div style={{ marginBottom: '16px' }}>
+                                            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>
+                                                Roll Number (optional if email provided)
+                                            </label>
+                                            <input
+                                                type="text"
+                                                placeholder="e.g. 727624bea021"
+                                                value={resetForm.studentId}
+                                                onChange={e => setResetForm(p => ({ ...p, studentId: e.target.value }))}
+                                                style={{
+                                                    width: '100%', padding: '13px 16px',
+                                                    border: '2px solid #e8f5e9', borderRadius: '14px',
+                                                    fontSize: '15px', fontFamily: 'Poppins, sans-serif',
+                                                    outline: 'none', background: 'white', boxSizing: 'border-box'
+                                                }}
+                                            />
+                                        </div>
 
-                                <div style={{ marginBottom: '16px' }}>
-                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>
-                                        Registered Email
-                                    </label>
-                                    <input
-                                        type="email"
-                                        placeholder="you@email.com"
-                                        value={resetForm.email}
-                                        onChange={e => setResetForm(p => ({ ...p, email: e.target.value }))}
-                                        required
-                                        style={{
-                                            width: '100%', padding: '13px 16px',
-                                            border: '2px solid #e8f5e9', borderRadius: '14px',
-                                            fontSize: '15px', fontFamily: 'Poppins, sans-serif',
-                                            outline: 'none', background: 'white', boxSizing: 'border-box'
-                                        }}
-                                    />
-                                </div>
-
-                                <div style={{ marginBottom: '22px' }}>
-                                    <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>
-                                        New Password (min 6 characters)
-                                    </label>
-                                    <input
-                                        type="password"
-                                        placeholder="Enter a new password"
-                                        value={resetForm.newPassword}
-                                        onChange={e => setResetForm(p => ({ ...p, newPassword: e.target.value }))}
-                                        required
-                                        style={{
-                                            width: '100%', padding: '13px 16px',
-                                            border: '2px solid #e8f5e9', borderRadius: '14px',
-                                            fontSize: '15px', fontFamily: 'Poppins, sans-serif',
-                                            outline: 'none', background: 'white', boxSizing: 'border-box'
-                                        }}
-                                    />
-                                </div>
+                                        <div style={{ marginBottom: '22px' }}>
+                                            <label style={{ display: 'block', fontSize: '13px', fontWeight: 600, color: '#374151', marginBottom: '8px' }}>
+                                                Registered Email
+                                            </label>
+                                            <input
+                                                type="email"
+                                                placeholder="you@email.com"
+                                                value={resetForm.email}
+                                                onChange={e => setResetForm(p => ({ ...p, email: e.target.value }))}
+                                                style={{
+                                                    width: '100%', padding: '13px 16px',
+                                                    border: '2px solid #e8f5e9', borderRadius: '14px',
+                                                    fontSize: '15px', fontFamily: 'Poppins, sans-serif',
+                                                    outline: 'none', background: 'white', boxSizing: 'border-box'
+                                                }}
+                                            />
+                                        </div>
+                                    </>
+                                )}
 
                                 <button type="submit" disabled={loading} style={{
                                     width: '100%', padding: '14px 24px',
@@ -339,12 +484,12 @@ export default function Login() {
                                     color: 'white', opacity: loading ? 0.7 : 1
                                 }}>
                                     {loading ? <Loader2 size={18} style={{ animation: 'spin 1s linear infinite' }} /> : <KeyRound size={18} />}
-                                    {loading ? 'Updating...' : 'Update Password'}
+                                    {loading ? (recoveryMode ? 'Updating...' : 'Sending reset link...') : (recoveryMode ? 'Update Password' : 'Send Reset Link')}
                                 </button>
 
                                 <button
                                     type="button"
-                                    onClick={() => { setShowReset(false); setError('') }}
+                                    onClick={() => { setShowReset(false); setRecoveryMode(false); setError('') }}
                                     style={{
                                         width: '100%', marginTop: '10px', padding: '10px',
                                         background: 'transparent', border: 'none', color: '#059669',

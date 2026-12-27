@@ -2,7 +2,9 @@ package com.ecovibe.controller;
 
 import com.ecovibe.model.*;
 import com.ecovibe.repository.*;
+import com.ecovibe.security.ProfileAuthorizationService;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
@@ -15,6 +17,7 @@ import java.util.*;
 public class GenericDbController {
 
     private final ProfileRepository profileRepository;
+    private final ProfileAuthorizationService profileAuthorizationService;
     private final CO2LogRepository co2LogRepository;
     private final MarketplaceListingRepository listingRepository;
     private final SwapRequestRepository swapRequestRepository;
@@ -36,6 +39,7 @@ public class GenericDbController {
 
     public GenericDbController(
             ProfileRepository profileRepository,
+            ProfileAuthorizationService profileAuthorizationService,
             CO2LogRepository co2LogRepository,
             MarketplaceListingRepository listingRepository,
             SwapRequestRepository swapRequestRepository,
@@ -55,6 +59,7 @@ public class GenericDbController {
             DriveParticipationRepository participationRepository,
             ObjectMapper objectMapper) {
         this.profileRepository = profileRepository;
+        this.profileAuthorizationService = profileAuthorizationService;
         this.co2LogRepository = co2LogRepository;
         this.listingRepository = listingRepository;
         this.swapRequestRepository = swapRequestRepository;
@@ -186,11 +191,20 @@ public class GenericDbController {
     }
 
     @PostMapping("/{table}")
-    public Object insert(@PathVariable String table, @RequestBody Map<String, Object> data) {
+    public Object insert(
+            @PathVariable String table,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody Map<String, Object> data) {
         String t = normalize(table);
         switch (t) {
-            case "profiles":
-                return profileRepository.save(objectMapper.convertValue(data, Profile.class));
+            case "profiles": {
+                profileAuthorizationService.requireAdmin(authHeader);
+                Profile profile = objectMapper.convertValue(data, Profile.class);
+                if (profile.getId() != null && profileRepository.existsById(profile.getId())) {
+                    throw new ProfileAuthorizationService.HttpAccessException(HttpStatus.CONFLICT, "Profile already exists");
+                }
+                return profileRepository.save(profile);
+            }
             case "co2_logs":
                 return co2LogRepository.save(objectMapper.convertValue(data, CO2Log.class));
             case "marketplace_listings":
@@ -244,25 +258,15 @@ public class GenericDbController {
     }
 
     @PutMapping("/{table}/{id}")
-    public Object update(@PathVariable String table, @PathVariable String id, @RequestBody Map<String, Object> updates) {
+    public Object update(
+            @PathVariable String table,
+            @PathVariable String id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader,
+            @RequestBody Map<String, Object> updates) {
         String t = normalize(table);
         switch (t) {
             case "profiles":
-                return profileRepository.findById(id).map(p -> {
-                    if (updates.containsKey("name")) p.setName((String) updates.get("name"));
-                    if (updates.containsKey("department")) p.setDepartment((String) updates.get("department"));
-                    if (updates.containsKey("year")) p.setYear(((Number) updates.get("year")).intValue());
-                    if (updates.containsKey("eco_points") || updates.containsKey("ecoPoints")) {
-                        Object val = updates.containsKey("eco_points") ? updates.get("eco_points") : updates.get("ecoPoints");
-                        p.setEcoPoints(((Number) val).intValue());
-                    }
-                    if (updates.containsKey("streak")) p.setStreak(((Number) updates.get("streak")).intValue());
-                    if (updates.containsKey("avatar_url") || updates.containsKey("avatarUrl")) {
-                        Object val = updates.containsKey("avatar_url") ? updates.get("avatar_url") : updates.get("avatarUrl");
-                        p.setAvatarUrl((String) val);
-                    }
-                    return profileRepository.save(p);
-                }).orElseThrow();
+                return profileAuthorizationService.updateProfileAuthorized(authHeader, id, updates);
             case "marketplace_listings":
                 return listingRepository.findById(id).map(l -> {
                     MarketplaceListingController.applyUpdates(l, updates);
@@ -303,9 +307,15 @@ public class GenericDbController {
 
     @DeleteMapping("/{table}/{id}")
     @Transactional
-    public ResponseEntity<Void> remove(@PathVariable String table, @PathVariable String id) {
+    public ResponseEntity<Void> remove(
+            @PathVariable String table,
+            @PathVariable String id,
+            @RequestHeader(value = "Authorization", required = false) String authHeader) {
         String t = normalize(table);
         switch (t) {
+            case "profiles":
+                throw new ProfileAuthorizationService.HttpAccessException(
+                        HttpStatus.FORBIDDEN, "Profiles cannot be deleted via generic db endpoint");
             case "posts":
                 postLikeRepository.deleteByPostId(id);
                 postCommentRepository.deleteByPostId(id);

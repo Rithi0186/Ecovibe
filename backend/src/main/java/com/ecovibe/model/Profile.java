@@ -51,6 +51,10 @@ public class Profile {
     @Column(name = "password_hash")
     private String passwordHash;
 
+    @JsonProperty(value = "supabase_user_id", access = JsonProperty.Access.WRITE_ONLY)
+    @Column(name = "supabase_user_id", unique = true)
+    private String supabaseUserId;
+
     public Profile() {
         if (this.id == null) this.id = UUID.randomUUID().toString();
         if (this.createdAt == null) this.createdAt = Instant.now().toString();
@@ -95,5 +99,8 @@ public class Profile {
 
     public String getPasswordHash() { return passwordHash; }
     public void setPasswordHash(String passwordHash) { this.passwordHash = passwordHash; }
+
+    public String getSupabaseUserId() { return supabaseUserId; }
+    public void setSupabaseUserId(String supabaseUserId) { this.supabaseUserId = supabaseUserId; }
 }
 

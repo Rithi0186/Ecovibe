@@ -6,14 +6,14 @@
  * operational even before the Spring Boot process is started.
  */
 
-import { isSupabaseConfigured, supabase } from './supabase'
+import { supabase } from './supabaseClient'
 
 const RAW_API_URL = (import.meta.env.VITE_API_URL || '').trim().replace(/\/+$/, '')
-const API_BASE = RAW_API_URL
-    ? (RAW_API_URL.endsWith('/api') ? RAW_API_URL : `${RAW_API_URL}/api`)
-    : '/api'
-const BACKEND_ORIGIN = RAW_API_URL ? API_BASE.replace(/\/api$/, '') : ''
-const SHOULD_CALL_API = !isSupabaseConfigured && (import.meta.env.DEV || Boolean(RAW_API_URL))
+const API_BASE = import.meta.env.DEV
+    ? '/api'
+    : (RAW_API_URL ? (RAW_API_URL.endsWith('/api') ? RAW_API_URL : `${RAW_API_URL}/api`) : '/api')
+const BACKEND_ORIGIN = import.meta.env.DEV ? '' : (RAW_API_URL ? API_BASE.replace(/\/api$/, '') : '')
+const SHOULD_CALL_API = import.meta.env.DEV || Boolean(RAW_API_URL)
 
 // Initial seed data for fallback mode
 const INITIAL_FALLBACK_STORE = {
@@ -161,19 +161,37 @@ async function request(url, options = {}) {
         throw new Error('Static deployment mode')
     }
     const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 2500)
+    const timeout = setTimeout(() => controller.abort(), 8000)
     try {
+        const headers = {
+            'Content-Type': 'application/json',
+            ...(options.headers || {})
+        }
+        if (!headers.Authorization && !headers.authorization) {
+            const { data } = await supabase.auth.getSession().catch(() => ({ data: null }))
+            const accessToken = data?.session?.access_token
+            if (accessToken) {
+                headers.Authorization = `Bearer ${accessToken}`
+            }
+        }
         const res = await fetch(url, {
             ...options,
-            headers: {
-                'Content-Type': 'application/json',
-                ...(options.headers || {})
-            },
+            headers,
             signal: controller.signal
         })
         clearTimeout(timeout)
         const contentType = res.headers.get('content-type') || ''
-        if (!res.ok || !contentType.includes('application/json')) {
+        if (!res.ok) {
+            let errMsg = `HTTP ${res.status}`
+            if (contentType.includes('application/json')) {
+                const errBody = await res.json().catch(() => null)
+                if (errBody?.error) errMsg = errBody.error
+            }
+            const err = new Error(errMsg)
+            err.status = res.status
+            throw err
+        }
+        if (!contentType.includes('application/json')) {
             throw new Error(`HTTP ${res.status}`)
         }
         return await res.json()
@@ -183,21 +201,13 @@ async function request(url, options = {}) {
     }
 }
 
-function sanitizeStoragePath(path) {
-    return String(path || 'upload')
-        .replace(/^\/+/, '')
-        .replace(/[^a-zA-Z0-9._/-]/g, '_')
+function isAuthOrConflictError(err) {
+    return err?.status === 401 || err?.status === 403 || err?.status === 409
 }
 
 export const db = {
     /** Get all rows from a table */
     async getAll(table) {
-        if (isSupabaseConfigured) {
-            const { data, error } = await supabase.from(table).select('*')
-            if (error) throw new Error(error.message)
-            return data || []
-        }
-
         try {
             return await request(`${API_BASE}/db/${table}`)
         } catch {
@@ -207,25 +217,10 @@ export const db = {
 
     /** Get a single row by ID */
     async getById(table, id) {
-        if (isSupabaseConfigured) {
-            const { data, error } = await supabase.from(table).select('*').eq('id', id).maybeSingle()
-            if (error) throw new Error(error.message)
-            if (data) return data
-            if (table === 'profiles') {
-                const { data: byStudentId, error: studentErr } = await supabase
-                    .from(table)
-                    .select('*')
-                    .eq('student_id', id)
-                    .maybeSingle()
-                if (studentErr) throw new Error(studentErr.message)
-                return byStudentId || null
-            }
-            return null
-        }
-
         try {
             return await request(`${API_BASE}/db/${table}/${id}`)
-        } catch {
+        } catch (err) {
+            if (isAuthOrConflictError(err)) throw err
             const list = getLocalStore(table)
             return list.find(item => item.id === id || item.student_id === id) || null
         }
@@ -233,30 +228,8 @@ export const db = {
 
     /** Insert a new row */
     async insert(table, record) {
-        const generatedId = record.id || `id-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`
-
-        if (isSupabaseConfigured) {
-            const supaRecord = { id: generatedId, ...record }
-            if (table === 'post_poll_votes') {
-                const { data, error } = await supabase
-                    .from(table)
-                    .upsert(supaRecord, { onConflict: 'post_id,user_id' })
-                    .select()
-                    .single()
-                if (error) throw new Error(error.message)
-                return data
-            }
-            const { data, error } = await supabase
-                .from(table)
-                .insert(supaRecord)
-                .select()
-                .single()
-            if (error) throw new Error(error.message)
-            return data
-        }
-
         const item = {
-            id: generatedId,
+            id: record.id || `id-${Date.now()}-${Math.random().toString(36).substr(2, 6)}`,
             created_at: record.created_at || new Date().toISOString(),
             ...record
         }
@@ -266,10 +239,12 @@ export const db = {
                 method: 'POST',
                 body: JSON.stringify(item)
             })
+            // Update local fallback cache
             const list = getLocalStore(table)
             setLocalStore(table, [created, ...list.filter(x => x.id !== created.id)])
             return created
-        } catch {
+        } catch (err) {
+            if (isAuthOrConflictError(err)) throw err
             const list = getLocalStore(table)
             if (table === 'post_poll_votes') {
                 const existingIdx = list.findIndex(v => v.post_id === item.post_id && v.user_id === item.user_id)
@@ -288,17 +263,6 @@ export const db = {
 
     /** Update a row by ID */
     async update(table, id, updates) {
-        if (isSupabaseConfigured) {
-            const { data, error } = await supabase
-                .from(table)
-                .update(updates)
-                .eq('id', id)
-                .select()
-                .single()
-            if (error) throw new Error(error.message)
-            return data
-        }
-
         try {
             const updated = await request(`${API_BASE}/db/${table}/${id}`, {
                 method: 'PUT',
@@ -307,7 +271,8 @@ export const db = {
             const list = getLocalStore(table)
             setLocalStore(table, list.map(x => x.id === id ? { ...x, ...updated } : x))
             return updated
-        } catch {
+        } catch (err) {
+            if (isAuthOrConflictError(err)) throw err
             const list = getLocalStore(table)
             let updatedItem = null
             const updatedList = list.map(item => {
@@ -324,17 +289,12 @@ export const db = {
 
     /** Delete a row by ID */
     async remove(table, id) {
-        if (isSupabaseConfigured) {
-            const { error } = await supabase.from(table).delete().eq('id', id)
-            if (error) throw new Error(error.message)
-            return
-        }
-
         try {
             await request(`${API_BASE}/db/${table}/${id}`, {
                 method: 'DELETE'
             })
-        } catch {
+        } catch (err) {
+            if (isAuthOrConflictError(err)) throw err
             // Local fallback
         }
         const list = getLocalStore(table)
@@ -348,21 +308,6 @@ export const db = {
 
     /** Query rows with filters */
     async query(table, filterFnOrObj) {
-        if (isSupabaseConfigured) {
-            let query = supabase.from(table).select('*')
-            if (typeof filterFnOrObj === 'object' && filterFnOrObj !== null) {
-                Object.entries(filterFnOrObj).forEach(([k, v]) => {
-                    if (v !== undefined && v !== null && v !== '') {
-                        query = query.eq(k, v)
-                    }
-                })
-            }
-            const { data, error } = await query
-            if (error) throw new Error(error.message)
-            const rows = data || []
-            return typeof filterFnOrObj === 'function' ? rows.filter(filterFnOrObj) : rows
-        }
-
         try {
             let url = `${API_BASE}/db/${table}`
             if (typeof filterFnOrObj === 'object' && filterFnOrObj !== null) {
@@ -387,7 +332,8 @@ export const db = {
                 })
             }
             return result
-        } catch {
+        } catch (err) {
+            if (isAuthOrConflictError(err)) throw err
             const list = getLocalStore(table)
             if (typeof filterFnOrObj === 'function') {
                 return list.filter(filterFnOrObj)
@@ -407,29 +353,9 @@ export const db = {
         return (results || []).length
     },
 
-    /** Upload a file (Supabase Storage or Spring Boot multipart with compressed Data URL fallback) */
+    /** Upload a file (multipart to Spring Boot with compressed Data URL offline fallback) */
     async upload(bucket, path, file) {
         if (!file) return { url: null, path }
-
-        if (isSupabaseConfigured) {
-            try {
-                const targetBucket = bucket || 'post_images'
-                const cleanPath = sanitizeStoragePath(path || file.name)
-                const { data, error } = await supabase.storage
-                    .from(targetBucket)
-                    .upload(cleanPath, file, {
-                        upsert: true,
-                        contentType: file.type || 'application/octet-stream'
-                    })
-                if (!error) {
-                    const { data: pub } = supabase.storage.from(targetBucket).getPublicUrl(cleanPath)
-                    return { data, url: pub?.publicUrl, publicUrl: pub?.publicUrl }
-                }
-                console.warn('Supabase storage upload warning, using compressed fallback:', error.message)
-            } catch (err) {
-                console.warn('Supabase upload error, using compressed fallback:', err?.message)
-            }
-        }
 
         if (SHOULD_CALL_API) {
             try {
@@ -504,17 +430,12 @@ export const db = {
         return `${BACKEND_ORIGIN}/uploads/${path}`
     },
 
-    /** Reset EcoPoints and streaks on leaderboard */
+    /** Reset EcoPoints and streaks on leaderboard (backend with local fallback) */
     async resetLeaderboard() {
-        if (isSupabaseConfigured) {
-            const { data, error } = await supabase.rpc('ecovibe_reset_leaderboard')
-            if (error) throw new Error(error.message)
-            return data || { ok: true }
-        }
-
         try {
             return await request(`${API_BASE}/profiles/reset-leaderboard`, { method: 'POST' })
         } catch (err) {
+            if (isAuthOrConflictError(err)) throw err
             if (SHOULD_CALL_API) {
                 console.warn('Reset leaderboard backend unavailable, resetting locally:', err?.message)
             }
